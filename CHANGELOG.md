@@ -1,3 +1,9 @@
+# v1.0.10
+
+* Add `hooky uninstall`
+* Fix installing hooky in worktrees
+* Strip escape characters in hook output
+
 # v1.0.9
 
 * Support specifying files as a list:
