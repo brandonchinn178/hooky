@@ -33,6 +33,7 @@ library
     Hooky.Internal.Messages
     Hooky.Internal.Output
     Hooky.Internal.Temp
+    Hooky.Utils.CSI
     Hooky.Utils.Git
     Hooky.Utils.Glob
     Hooky.Utils.OsPath
@@ -45,6 +46,7 @@ library
     , bytestring
     , concurrent-output
     , containers
+    , data-default
     , deepseq
     , directory
     , file-io
@@ -96,13 +98,16 @@ test-suite hooky-tests
     Hooky.ConfigSpec
     Hooky.E2ESpec
     Hooky.LintSpec
+    Hooky.RunSpec
     Hooky.Utils.GlobSpec
     -- Test utilities
+    Hooky.TestUtils.Config
     Hooky.TestUtils.Git
     Hooky.TestUtils.Hooky
   build-depends:
       base
     , containers
+    , data-default
     , directory
     , filepath
     , hooky
