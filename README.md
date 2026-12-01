@@ -43,7 +43,7 @@ Download the appropriate binary from the [GitHub releases page](https://github.c
         * `full` - Show passed/skipped hooks, without their stdout. Include durations for all hooks.
         * `verbose` - Show full stdout + duration of all hooks.
     * `--absolute`: By default, the hook looks for any `hooky` executable on PATH; this option will instead save the absolute path to this `hooky` executable
-    * Configure defaults with the [Global configuration](#global-configuration)
+    * If a flag is not provided, its value is taken from the [Global configuration](#global-configuration)
 
 * `hooky uninstall`
     * Unregisters `hooky` from git hooks.
@@ -185,18 +185,22 @@ Available configuration and their defaults is documented below:
 
 ```kdl
 flags {
-    // The default --mode to use when committing, if not overridden in
-    // `hooky install`
+    /**
+     * The default --mode to use when committing, if not overridden in
+     * `hooky install`
+     */
     --mode check
 
-    // The default --format to use when committing, if not overridden in
-    // `hooky install`
+    /**
+     * The default --format to use when committing, if not overridden in
+     * `hooky install`
+     */
     --format minimal
 
-    // When set, save the absolute path to hooky in the git pre-commit hook in
-    // `hooky install`; otherwise, the git pre-commit hook will look for any
-    // `hooky` executable on PATH.
-    --absolute
+    /**
+     * Defaults to not set; when set, enables --absolute in `hooky install`
+     */
+    // --absolute
 }
 
 // The maximum number of output lines to show while a hook is running
