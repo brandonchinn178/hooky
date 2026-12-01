@@ -63,6 +63,26 @@ Download the appropriate binary from the [GitHub releases page](https://github.c
 * `hooky fix [FILES ...] [-k HOOK]`
     * Same as `hooky run`, except runs in `fix` mode
 
+### Git pre-commit hook behavior
+
+After running `hooky install`, Hooky will do the following whenever you run `git commit`:
+
+1. Stash all unstaged changes
+    * Includes both tracked and untracked files
+    * Errors if `.hooky.kdl` contains unstaged changes
+
+2. Run hooks according to `.hooky.kdl`
+    * Uses the version of `.hooky.kdl` that's staged
+    * Uses the behavior specified by `hooky install`
+
+3. Whether success or fail, re-apply stashed changes
+    * If running hooks changed files, and the changes conflict with the stashed changes, the changes will be reverted before re-applying the stashed changes
+
+Step 2 depends on the `--mode` specified by `hooky install` (or the global configuration):
+* `--mode check` will run all the hooks in parallel. Hooks should be configured such that running the command with `check_args` does not modify files.
+* `--mode fix` will run hooks serially, running the command with `fix_args`, which may modify files. If any files are changed at the end of the `hooky` run, the commit will abort and prompt you to stage the changes and re-commit.
+* `--mode fix-add` does the same thing as `--mode fix`, except if any files are changed, `hooky` will automatically stage the changes and continue the commit.
+
 ### `.hooky.kdl` configuration
 
 Configuration is specified with the [KDL](https://kdl.dev) language.
@@ -213,6 +233,8 @@ max_parallel_hooks 5
 ### Skipping hooks
 
 To temporarily skip hooks, use the `SKIP` env var, which takes a comma-delimited list of hooks to skip. This works for both `hook`s and `lint_rules`.
+
+You can also use `--no-verify` with `git commit`, as always.
 
 ## Example hook configurations
 
