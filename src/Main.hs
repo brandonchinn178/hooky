@@ -18,6 +18,7 @@ import Data.Maybe (catMaybes, fromMaybe)
 import Data.Proxy (Proxy (..))
 import Data.Set (Set)
 import Data.Set qualified as Set
+import Data.String (fromString)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding qualified as Text
@@ -214,7 +215,7 @@ cmdInstall =
 data Cmd_Install = Cmd_Install
   { mode :: Maybe RunMode
   , format :: Maybe OutputFormat
-  , useAbsolute :: Bool
+  , useAbsolute :: Maybe Bool
   }
 
 instance IsCLICommand Cmd_Install where
@@ -222,16 +223,15 @@ instance IsCLICommand Cmd_Install where
     mode <- parseRunModeCLI
     format <- parseFormatCLI
     useAbsolute <-
-      Opt.switch . mconcat $
-        [ Opt.long "absolute"
-        , Opt.help "Whether to install the absolute path to hooky"
+      cliToggle "absolute" . mconcat $
+        [ Opt.help "Whether to install the absolute path to hooky"
         ]
     pure Cmd_Install{..}
   cliCommandRun _ cmd env = do
     hookFile <- env.git.getPath [osp|hooks/pre-commit|]
     backupOldHookFile hookFile
 
-    let useAbsolute = env.config.global.useAbsolute || cmd.useAbsolute
+    let useAbsolute = fromMaybe env.config.global.useAbsolute cmd.useAbsolute
     hookyExe <-
       if useAbsolute
         then Text.pack <$> getExecutablePath
@@ -491,6 +491,22 @@ cliOneOfOptional parsers = validate <$> traverse Opt.optional parsers
     | n : _ <- [n | Opt.Internal.OptLong n <- names] = Just ("--" <> n)
     | c : _ <- [c | Opt.Internal.OptShort c <- names] = Just ['-', c]
     | otherwise = Nothing
+
+cliToggle :: String -> Opt.Mod Opt.FlagFields (Maybe Bool) -> Opt.Parser (Maybe Bool)
+cliToggle name m = yes <|> no <|> pure Nothing
+ where
+  yes =
+    Opt.flag' (Just True) . mconcat $
+      [ Opt.long name
+      , Opt.style $ \_ -> fromString $ "--[no-]" <> name
+      , m
+      ]
+  no =
+    Opt.flag' (Just False) . mconcat $
+      [ Opt.long $ "no-" <> name
+      , Opt.internal
+      , m
+      ]
 
 parseFilesCLI :: Opt.Parser [GitFileTargetArg]
 parseFilesCLI =
