@@ -33,7 +33,7 @@ stack exec -- hooky run ...
     * `brew bump-formula-pr brandonchinn178/tap/hooky --write-only --version 0.0.0`
     * Commit changes on a new branch + push
     * Make PR
-    * After CI passes, add the `pr-pull` label
+    * After CI passes, run the "brew pr-pull" workflow from the GitHub Actions page
 
 1. Make changes to nixpkgs, if necessary
     * `https://github.com/NixOS/nixpkgs/tree/master/pkgs/by-name/ho/hooky/package.nix`
