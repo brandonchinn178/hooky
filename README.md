@@ -221,14 +221,20 @@ flags {
      * Defaults to not set; when set, enables --absolute in `hooky install`
      */
     // --absolute
+
+    /**
+     * The maximum number of hooks to run in parallel in `check` mode.
+     * Can be overridden per repository with top-level max_parallel_hooks
+     * in .hooky.kdl, and per invocation with --max-parallel-hooks N.
+     */
+    --max-parallel-hooks 5
 }
 
 // The maximum number of output lines to show while a hook is running
 max_output_lines 5
-
-// The maximum number of hooks to run in parallel in `check` mode
-max_parallel_hooks 5
 ```
+
+`hooky install --max-parallel-hooks N` writes the explicit value into the installed git hook. The precedence is the command-line flag, the repository's top-level `max_parallel_hooks`, then the global setting above. For deterministic output in tests or logs, use `--max-parallel-hooks 1`.
 
 ### Skipping hooks
 

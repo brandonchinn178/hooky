@@ -176,8 +176,7 @@ spec = do
             case Text.breakOn "duration: " s of
               (_, "") -> s
               (pre, post) -> pre <> "duration: XX.XXXs" <> scrubDuration (Text.dropWhile (/= '\n') post)
-      -- https://github.com/brandonchinn178/hooky/issues/9
-      skip "until we can set --max-parallel-hooks 1" . it ("outputs " <> flag) $ do
+      it ("outputs " <> flag) $ do
         (code, stdout, _) <-
           withGitRepo $ \git -> do
             writeFile ".hooky.kdl" $
@@ -202,7 +201,7 @@ spec = do
             writeFile "file.pass" "good\n"
             writeFile "file.fail" "bad"
             git.exec ["add", "."]
-            readHooky ["run", "--all", flag]
+            readHooky ["run", "--all", flag, "--max-parallel-hooks", "1"]
         code `shouldBe` ExitFailure 1
         scrubDuration stdout `shouldSatisfy` P.matchesSnapshot
 
