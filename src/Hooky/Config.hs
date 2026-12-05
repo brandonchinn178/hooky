@@ -24,6 +24,7 @@ module Hooky.Config (
 
   -- * GlobalConfig
   GlobalConfig (..),
+  parseGlobalConfig,
 
   -- ** RunMode
   RunMode (..),
@@ -32,6 +33,7 @@ module Hooky.Config (
   renderRunMode,
 ) where
 
+import Control.Applicative ((<|>))
 import Control.Arrow (returnA)
 import Control.Monad (unless)
 import Data.Bifunctor qualified as Bifunctor
@@ -76,10 +78,17 @@ loadConfig repoConfigPath = do
   global <- loadGlobalConfig
   repo <- loadRepoConfig repoConfigPath
 
+  -- A repository-specific value overrides the user's global default. An
+  -- explicit CLI flag overrides both in Main.
+  let global' =
+        case repo.maxParallelHooks of
+          Nothing -> global
+          Just n -> global{maxParallelHooks = n}
+
   let fromCSV = Text.splitOn "," . Text.pack
   skippedHooks <- Set.fromList . maybe [] fromCSV <$> lookupEnv "SKIP"
 
-  pure Config{..}
+  pure Config{global = global', ..}
 
 {----- RepoConfig -----}
 
@@ -87,6 +96,7 @@ data RepoConfig = RepoConfig
   { fileGlobs :: [Glob]
   , hooks :: [HookConfig]
   , lintRules :: [LintRule]
+  , maxParallelHooks :: Maybe Int
   }
   deriving (Show, Eq)
 
@@ -96,6 +106,7 @@ instance Default RepoConfig where
       { fileGlobs = def
       , hooks = def
       , lintRules = def
+      , maxParallelHooks = Nothing
       }
 
 loadRepoConfig :: OsPath -> IO RepoConfig
@@ -117,6 +128,7 @@ parseRepoConfig = Bifunctor.first KDL.renderDecodeError . KDL.decodeWith decoder
     let fileGlobs = getDefault defaults.fileGlobs mDefaults $ \(x) -> x
     hooks <- KDL.many $ KDL.node "hook" -< ()
     lintRules <- KDL.dashNodesAt "lint_rules" -< ()
+    maxParallelHooks <- KDL.optional $ KDL.argAt "max_parallel_hooks" -< ()
     returnA -< RepoConfig{..}
   defaultsDecoder = proc () -> do
     fileGlobs <- KDL.optional $ filesDecoder -< ()
@@ -187,17 +199,20 @@ parseGlobalConfig = Bifunctor.first KDL.renderDecodeError . KDL.decodeWith decod
   defaults = def @GlobalConfig
   decoder = KDL.document $ proc () -> do
     mFlags <- KDL.optional . KDL.nodeWith "flags" $ KDL.children flagsDecoder -< ()
-    let mode = getFlag defaults.mode mFlags $ \(x, _, _) -> x
-    let format = getFlag defaults.format mFlags $ \(_, x, _) -> x
-    let useAbsolute = getFlag defaults.useAbsolute mFlags $ \(_, _, x) -> x
+    let mode = getFlag defaults.mode mFlags $ \(x, _, _, _) -> x
+    let format = getFlag defaults.format mFlags $ \(_, x, _, _) -> x
+    let useAbsolute = getFlag defaults.useAbsolute mFlags $ \(_, _, x, _) -> x
+    let flagMaxParallel = getFlag Nothing mFlags $ \(_, _, _, x) -> x
     maxOutputLines <- KDL.option defaults.maxOutputLines $ KDL.argAt "max_output_lines" -< ()
-    maxParallelHooks <- KDL.option defaults.maxParallelHooks $ KDL.argAt "max_parallel_hooks" -< ()
+    legacyMaxParallel <- KDL.optional $ KDL.argAt "max_parallel_hooks" -< ()
+    let maxParallelHooks = maybe defaults.maxParallelHooks id $ flagMaxParallel <|> legacyMaxParallel
     returnA -< GlobalConfig{..}
   flagsDecoder = proc () -> do
     mode <- KDL.optional $ KDL.argAt "--mode" -< ()
     format <- KDL.optional $ KDL.argAt "--format" -< ()
     useAbsolute <- KDL.optional . KDL.nodeWith "--absolute" $ pure True -< ()
-    returnA -< (mode, format, useAbsolute)
+    maxParallelHooks <- KDL.optional $ KDL.argAt "--max-parallel-hooks" -< ()
+    returnA -< (mode, format, useAbsolute, maxParallelHooks)
   getFlag x mFlags f = fromMaybe x $ mFlags >>= f
 
 {----- RunMode -----}
