@@ -9,7 +9,7 @@
 │ file.fail:
 │ - [end_of_file_fixer] file would be changed
 ◈
-◈─── SKIP hooky_skip (duration: XX.XXXs)
+◈─── SKIP hooky_skip
 1 hook passed ✔
 1 hook failed ✘
 1 hook skipped ≫
@@ -41,7 +41,7 @@
 │ file.fail:
 │ - [end_of_file_fixer] file would be changed
 ◈
-╭─── SKIP hooky_skip (duration: XX.XXXs)
+╭─── SKIP hooky_skip
 │ ═══▶ Running: hooky lint
 ◈
 1 hook passed ✔

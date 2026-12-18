@@ -223,7 +223,7 @@ runHookCmds config checkDiffs format maxHooks = displayConsoleRegions . pooledMa
           when (shouldShowResult format result) $ do
             hookStdout <- hookOutput.getLines
             let output = if shouldShowStdout format result then hookStdout else []
-            finishConsoleRegion headerRegion $ renderHookReport hook.name result.label output duration
+            finishConsoleRegion headerRegion $ renderHookReport hook.name result.label output (if result == HookSkipped then "" else duration)
             closeConsoleRegion outputRegion
           pure (hook.name, result)
   withDuration action = do

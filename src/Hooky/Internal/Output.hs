@@ -52,10 +52,16 @@ renderHookInProgressBody = LazyText.unlines . map ("│ " <>)
 renderHookReport :: Text -> LazyText -> [LazyText] -> LazyText -> LazyText
 renderHookReport name status output duration =
   LazyText.intercalate "\n" $
-    (start <> "─── " <> renderHookStatus name status <> " " <> Term.gray ("(duration: " <> duration <> ")"))
+    (start <> "─── " <> renderHookStatus name status <> durationSuffix)
       : body
  where
   start = if null output then "◈" else "╭"
+  -- An empty duration means "no duration to show" (skipped hooks never ran
+  -- their tool, so the measured time is only hooky's own overhead).
+  durationSuffix =
+    if LazyText.null duration
+      then ""
+      else " " <> Term.gray ("(duration: " <> duration <> ")")
   body = map ("│ " <>) output <> ["◈"]
 
 {----- OutputFormat -----}
