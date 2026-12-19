@@ -214,10 +214,9 @@ runHookCmds :: Config -> DiffChecker -> OutputFormat -> Int -> [HookCmd] -> IO [
 runHookCmds config checkDiffs format maxHooks = displayConsoleRegions . pooledMapConcurrentlyN maxHooks run
  where
   run hook
-    | shouldSkipHook hook = do
+    | null hook.files || hook.isSkip = do
         when (shouldShowResult format HookSkipped) $
-          withConsoleRegion Region.Linear $ \headerRegion ->
-            finishConsoleRegion headerRegion $ renderHookSkipped hook.name
+          LazyText.putStrLn $ renderHookSkipped hook.name
         pure (hook.name, HookSkipped)
     | otherwise =
         withConsoleRegion Region.Linear $ \headerRegion ->
@@ -278,13 +277,8 @@ resolveHook config options files hookConfig =
       (config.repo.fileGlobs <> hookConfig.fileGlobs)
       (OsPath.toText path)
 
-shouldSkipHook :: HookCmd -> Bool
-shouldSkipHook hook = null hook.files || hook.isSkip
-
 runHook :: DiffChecker -> HookOutput -> HookCmd -> IO HookResult
-runHook checkDiffs hookOutput hook
-  | shouldSkipHook hook = pure HookSkipped
-  | otherwise = checkDiffs hookOutput $ do
+runHook checkDiffs hookOutput hook = checkDiffs hookOutput $ do
       code <-
         case hook.passFiles of
           PassFiles_None -> run hook.args
