@@ -295,7 +295,7 @@ runHook checkDiffs hookOutput hook = checkDiffs hookOutput $ do
       ExitFailure _ -> HookFailed
  where
   run (cmd NonEmpty.:| args) =
-runProc cmd args ""
+    runProc cmd args ""
   runXargs xargsArgs cmdArgs =
     runProc "xargs" (["-0"] <> xargsArgs <> NonEmpty.toList cmdArgs) $
       LazyByteString.fromStrict . Text.encodeUtf8 $
