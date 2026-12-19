@@ -279,23 +279,23 @@ resolveHook config options files hookConfig =
 
 runHook :: DiffChecker -> HookOutput -> HookCmd -> IO HookResult
 runHook checkDiffs hookOutput hook = checkDiffs hookOutput $ do
-      code <-
-        case hook.passFiles of
-          PassFiles_None -> run hook.args
-          PassFiles_XArgs -> runXargs [] hook.args
-          PassFiles_XArgsParallel -> runXargs ["-P0"] hook.args
-          PassFiles_File ->
-            withSystemTempFile ("hooky." <> Text.unpack hook.name <> ".XXXXX") $ \fp h -> do
-              forM_ hook.files $ \file -> Text.hPutStrLn h $ OsPath.toText file.path
-              IO.hClose h
-              run $ hook.args `NonEmpty.appendList` [Text.pack $ '@' : fp]
-      pure $
-        case code of
-          ExitSuccess -> HookPassed
-          ExitFailure _ -> HookFailed
+  code <-
+    case hook.passFiles of
+      PassFiles_None -> run hook.args
+      PassFiles_XArgs -> runXargs [] hook.args
+      PassFiles_XArgsParallel -> runXargs ["-P0"] hook.args
+      PassFiles_File ->
+        withSystemTempFile ("hooky." <> Text.unpack hook.name <> ".XXXXX") $ \fp h -> do
+          forM_ hook.files $ \file -> Text.hPutStrLn h $ OsPath.toText file.path
+          IO.hClose h
+          run $ hook.args `NonEmpty.appendList` [Text.pack $ '@' : fp]
+  pure $
+    case code of
+      ExitSuccess -> HookPassed
+      ExitFailure _ -> HookFailed
  where
   run (cmd NonEmpty.:| args) =
-    runProc cmd args ""
+runProc cmd args ""
   runXargs xargsArgs cmdArgs =
     runProc "xargs" (["-0"] <> xargsArgs <> NonEmpty.toList cmdArgs) $
       LazyByteString.fromStrict . Text.encodeUtf8 $
