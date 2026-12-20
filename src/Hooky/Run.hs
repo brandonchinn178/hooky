@@ -215,7 +215,7 @@ runHookCmds config checkDiffs format maxHooks = displayConsoleRegions . pooledMa
  where
   run hook
     | null hook.files || hook.isSkip = do
-        when (shouldShowResult format HookSkipped) do
+        when (shouldShowResult format HookSkipped) $ do
           LazyText.putStrLn $ renderHookSkipped hook.name
         pure (hook.name, HookSkipped)
     | otherwise =
