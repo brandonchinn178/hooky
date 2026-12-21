@@ -5,6 +5,7 @@ module Hooky.Internal.Output (
   renderHookInProgressHeader,
   renderHookInProgressBody,
   renderHookReport,
+  renderHookSkipped,
 
   -- * Format
   OutputFormat (..),
@@ -57,6 +58,10 @@ renderHookReport name status output duration =
  where
   start = if null output then "◈" else "╭"
   body = map ("│ " <>) output <> ["◈"]
+
+renderHookSkipped :: Text -> LazyText
+renderHookSkipped name =
+  "◈─── " <> renderHookStatus name (Term.yellowBG "SKIP")
 
 {----- OutputFormat -----}
 

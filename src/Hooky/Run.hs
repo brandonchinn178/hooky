@@ -49,6 +49,7 @@ import Hooky.Internal.Output (
   renderHookInProgressBody,
   renderHookInProgressHeader,
   renderHookReport,
+  renderHookSkipped,
  )
 import Hooky.Internal.Temp (hookyTmpDir)
 import Hooky.Utils.CSI qualified as CSI
@@ -212,20 +213,26 @@ withStash git mode = bracket' saveUntracked restoreUntracked . bracket' save res
 runHookCmds :: Config -> DiffChecker -> OutputFormat -> Int -> [HookCmd] -> IO [(Text, HookResult)]
 runHookCmds config checkDiffs format maxHooks = displayConsoleRegions . pooledMapConcurrentlyN maxHooks run
  where
-  run hook =
-    withConsoleRegion Region.Linear $ \headerRegion ->
-      withConsoleRegion (Region.InLine headerRegion) $ \outputRegion ->
-        withAsync (renderHookHeaderAnimated headerRegion hook.name) $ \_ -> do
-          hookOutput <- initHookOutput config.global.maxOutputLines $ \buf ->
-            setConsoleRegion outputRegion $ renderHookInProgressBody buf
-          hookOutput.log $ "Running: " <> (LazyText.fromStrict . renderShell . NonEmpty.toList) hook.args
-          (result, duration) <- withDuration $ runHook checkDiffs hookOutput hook
-          when (shouldShowResult format result) $ do
-            hookStdout <- hookOutput.getLines
-            let output = if shouldShowStdout format result then hookStdout else []
-            finishConsoleRegion headerRegion $ renderHookReport hook.name result.label output duration
-            closeConsoleRegion outputRegion
-          pure (hook.name, result)
+  run hook
+    | null hook.files || hook.isSkip = do
+        when (shouldShowResult format HookSkipped) $ do
+          LazyText.putStrLn $ renderHookSkipped hook.name
+        pure (hook.name, HookSkipped)
+    | otherwise =
+        withConsoleRegion Region.Linear $ \headerRegion ->
+          withConsoleRegion (Region.InLine headerRegion) $ \outputRegion ->
+            withAsync (renderHookHeaderAnimated headerRegion hook.name) $ \_ -> do
+              hookOutput <- initHookOutput config.global.maxOutputLines $ \buf ->
+                setConsoleRegion outputRegion $ renderHookInProgressBody buf
+              hookOutput.log $
+                "Running: " <> (LazyText.fromStrict . renderShell . NonEmpty.toList) hook.args
+              (result, duration) <- withDuration $ runHook checkDiffs hookOutput hook
+              when (shouldShowResult format result) $ do
+                hookStdout <- hookOutput.getLines
+                let output = if shouldShowStdout format result then hookStdout else []
+                finishConsoleRegion headerRegion $ renderHookReport hook.name result.label output duration
+                closeConsoleRegion outputRegion
+              pure (hook.name, result)
   withDuration action = do
     start <- getCurrentTime
     a <- action
@@ -271,24 +278,21 @@ resolveHook config options files hookConfig =
       (OsPath.toText path)
 
 runHook :: DiffChecker -> HookOutput -> HookCmd -> IO HookResult
-runHook checkDiffs hookOutput hook = do
-  if null hook.files || hook.isSkip
-    then pure HookSkipped
-    else checkDiffs hookOutput $ do
-      code <-
-        case hook.passFiles of
-          PassFiles_None -> run hook.args
-          PassFiles_XArgs -> runXargs [] hook.args
-          PassFiles_XArgsParallel -> runXargs ["-P0"] hook.args
-          PassFiles_File ->
-            withSystemTempFile ("hooky." <> Text.unpack hook.name <> ".XXXXX") $ \fp h -> do
-              forM_ hook.files $ \file -> Text.hPutStrLn h $ OsPath.toText file.path
-              IO.hClose h
-              run $ hook.args `NonEmpty.appendList` [Text.pack $ '@' : fp]
-      pure $
-        case code of
-          ExitSuccess -> HookPassed
-          ExitFailure _ -> HookFailed
+runHook checkDiffs hookOutput hook = checkDiffs hookOutput $ do
+  code <-
+    case hook.passFiles of
+      PassFiles_None -> run hook.args
+      PassFiles_XArgs -> runXargs [] hook.args
+      PassFiles_XArgsParallel -> runXargs ["-P0"] hook.args
+      PassFiles_File ->
+        withSystemTempFile ("hooky." <> Text.unpack hook.name <> ".XXXXX") $ \fp h -> do
+          forM_ hook.files $ \file -> Text.hPutStrLn h $ OsPath.toText file.path
+          IO.hClose h
+          run $ hook.args `NonEmpty.appendList` [Text.pack $ '@' : fp]
+  pure $
+    case code of
+      ExitSuccess -> HookPassed
+      ExitFailure _ -> HookFailed
  where
   run (cmd NonEmpty.:| args) =
     runProc cmd args ""

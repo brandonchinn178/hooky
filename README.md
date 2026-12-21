@@ -40,8 +40,8 @@ Download the appropriate binary from the [GitHub releases page](https://github.c
         * `fix-add` - Same as `fix`, except add the changes to the stage and continue the commit
     * `--format` determines how to format the output:
         * `minimal` (default) - Only show full stdout of failed hooks.
-        * `full` - Show passed/skipped hooks, without their stdout. Include durations for all hooks.
-        * `verbose` - Show full stdout + duration of all hooks.
+        * `full` - Show passed/skipped hooks, without their stdout. Include durations for hooks that ran.
+        * `verbose` - Show full stdout + duration of hooks that ran.
     * `--absolute`: By default, the hook looks for any `hooky` executable on PATH; this option will instead save the absolute path to this `hooky` executable
     * If a flag is not provided, its value is taken from the [Global configuration](#global-configuration)
 
