@@ -216,6 +216,7 @@ data Cmd_Install = Cmd_Install
   { mode :: Maybe RunMode
   , format :: Maybe OutputFormat
   , useAbsolute :: Maybe Bool
+  , maxParallelHooks :: Maybe Int
   }
 
 instance IsCLICommand Cmd_Install where
@@ -226,6 +227,7 @@ instance IsCLICommand Cmd_Install where
       cliToggle "absolute" . mconcat $
         [ Opt.help "Whether to install the absolute path to hooky"
         ]
+    maxParallelHooks <- parseMaxParallelHooksCLI
     pure Cmd_Install{..}
   cliCommandRun _ cmd env = do
     hookFile <- env.git.getPath [osp|hooks/pre-commit|]
@@ -255,6 +257,9 @@ instance IsCLICommand Cmd_Install where
               Nothing -> []
           , case cmd.format of
               Just format -> ["--format", quote $ renderOutputFormat format]
+              Nothing -> []
+          , case cmd.maxParallelHooks of
+              Just n -> ["--max-parallel-hooks", quote $ Text.pack (show n)]
               Nothing -> []
           ]
       ]
@@ -315,15 +320,18 @@ cmdRunGit =
 data Cmd_RunGit = Cmd_RunGit
   { mode :: Maybe RunMode
   , format :: Maybe OutputFormat
+  , maxParallelHooks :: Maybe Int
   }
 
 instance IsCLICommand Cmd_RunGit where
   cliCommandParse = do
     mode <- parseRunModeCLI
     format <- parseFormatCLI
+    maxParallelHooks <- parseMaxParallelHooksCLI
     pure Cmd_RunGit{..}
   cliCommandRun _ cmd env = do
-    runHooks env.git env.config $
+    let config = overrideMaxParallelHooks cmd.maxParallelHooks env.config
+    runHooks env.git config $
       RunOptions
         { mode = fromMaybe env.config.global.mode cmd.mode
         , hooksToRun = Nothing
@@ -348,6 +356,7 @@ data Cmd_Run = Cmd_Run
   , fileTarget :: GitFileTarget
   , stash :: Bool
   , format :: Maybe OutputFormat
+  , maxParallelHooks :: Maybe Int
   }
 
 instance IsCLICommand Cmd_Run where
@@ -389,6 +398,7 @@ instance IsCLICommand Cmd_Run where
         , Opt.help "Stash unstaged changes before running hooks"
         ]
     format <- parseFormatCLI
+    maxParallelHooks <- parseMaxParallelHooksCLI
 
     pure $
       let (fileTarget, stash) =
@@ -398,7 +408,8 @@ instance IsCLICommand Cmd_Run where
        in Cmd_Run{mode = Mode_Check, ..}
 
   cliCommandRun _ cmd env = do
-    runHooks env.git env.config $
+    let config = overrideMaxParallelHooks cmd.maxParallelHooks env.config
+    runHooks env.git config $
       RunOptions
         { mode = cmd.mode
         , hooksToRun = cmd.hooksToRun
@@ -526,6 +537,19 @@ parseRunModeCLI =
     ]
  where
   modes = Text.intercalate ", " $ map renderRunMode allRunModes
+
+parseMaxParallelHooksCLI :: Opt.Parser (Maybe Int)
+parseMaxParallelHooksCLI =
+  Opt.optional . Opt.option Opt.auto . mconcat $
+    [ Opt.long "max-parallel-hooks"
+    , Opt.metavar "N"
+    , Opt.help "Maximum number of hooks to run in parallel in check mode"
+    ]
+
+overrideMaxParallelHooks :: Maybe Int -> Config -> Config
+overrideMaxParallelHooks Nothing config = config
+overrideMaxParallelHooks (Just n) config =
+  config{global = config.global{maxParallelHooks = n}}
 
 parseFormatCLI :: Opt.Parser (Maybe OutputFormat)
 parseFormatCLI =

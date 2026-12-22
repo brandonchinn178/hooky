@@ -4,7 +4,8 @@
 module Hooky.ConfigSpec (spec) where
 
 import Data.Default (def)
-import Hooky.Config (parseRepoConfig)
+import Hooky.Config (parseGlobalConfig, parseRepoConfig)
+import Hooky.Config qualified as GlobalConfig (GlobalConfig (..))
 import Hooky.Config qualified as HookConfig (HookConfig (..))
 import Hooky.Config qualified as RepoConfig (RepoConfig (..))
 import Hooky.TestUtils.Config (toHookConfig)
@@ -15,6 +16,8 @@ import Skeletest.Predicate qualified as P
 spec :: Spec
 spec = do
   defaultsSpec
+  parallelismSpec
+  globalSpec
   hookSpec
   lintRulesSpec
 
@@ -50,6 +53,27 @@ defaultsSpec = do
                 { RepoConfig.fileGlobs = [toGlob "*.hs", toGlob "*.md"]
                 }
         parseRepoConfig input `shouldBe` Right expected
+
+parallelismSpec :: Spec
+parallelismSpec = do
+  describe "max_parallel_hooks" $ do
+    it "defaults to no repository override" $ do
+      parseRepoConfig "" `shouldBe` Right def
+
+    it "parses a repository-wide override" $ do
+      let expected = def{RepoConfig.maxParallelHooks = Just 1}
+      parseRepoConfig "max_parallel_hooks 1" `shouldBe` Right expected
+
+globalSpec :: Spec
+globalSpec = do
+  describe "global max_parallel_hooks" $ do
+    it "parses the value from flags" $ do
+      let expected = def{GlobalConfig.maxParallelHooks = 1}
+      parseGlobalConfig "flags { --max-parallel-hooks 1 }" `shouldBe` Right expected
+
+    it "keeps the legacy top-level spelling readable" $ do
+      let expected = def{GlobalConfig.maxParallelHooks = 2}
+      parseGlobalConfig "max_parallel_hooks 2" `shouldBe` Right expected
 
 hookSpec :: Spec
 hookSpec = do
