@@ -30,6 +30,7 @@ import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map (Map)
 import Data.Map qualified as Map
 import Data.Maybe (catMaybes)
+import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -54,6 +55,7 @@ import UnliftIO.Exception (evaluateDeep, tryJust)
 data LintOptions = LintOptions
   { autofix :: Bool
   , files :: Map OsPath GitFile
+  , chosenRules :: Maybe (Set Text)
   }
 
 {----- runLintRules -----}
@@ -64,6 +66,7 @@ runLintRules git config options = do
         [ (rule, fromLintRule rule)
         | rule <- config.repo.lintRules
         , rule.name `Set.notMember` config.skippedHooks
+        , maybe True (rule.name `Set.member`) options.chosenRules
         ]
   nonFileLintResults <- runNonFileLintRules git allLinters
   allFilesLintResults <- runAllFilesLintRules git allLinters

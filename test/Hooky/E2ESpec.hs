@@ -258,10 +258,6 @@ spec = do
         code `shouldBe` ExitSuccess
 
     describe "skipping hooks with env var" $ do
-      let runHookyWithEnv env args = do
-            HookyExe hooky <- getFixture
-            Process.withCreateProcess (Process.proc "env" $ [env, hooky] <> args) $ \_ _ _ h -> do
-              Process.waitForProcess h
       it "skips entire hook" $ do
         withGitRepo $ \git -> do
           writeFile ".hooky.kdl" $
@@ -332,6 +328,68 @@ spec = do
           code <- runHooky ["run", "-a", "--format=verbose"]
           code `shouldBe` ExitSuccess
 
+    it "runs only the specified rule" $ do
+      (code, stdout, _) <-
+        withGitRepo $ \git -> do
+          setupLintTest git
+          readHooky ["lint", "--rule=trailing_whitespace", "test.txt"]
+      code `shouldBe` ExitFailure 1
+      stdout `shouldSatisfy` P.hasInfix "trailing_whitespace"
+      stdout `shouldNotSatisfy` P.hasInfix "end_of_file_fixer"
+      stdout `shouldNotSatisfy` P.hasInfix "check_merge_conflict"
+
+    it "runs only the specified rules" $ do
+      (code, stdout, _) <-
+        withGitRepo $ \git -> do
+          setupLintTest git
+          readHooky ["lint", "-r", "trailing_whitespace", "-r", "check_merge_conflict", "test.txt"]
+      code `shouldBe` ExitFailure 1
+      stdout `shouldSatisfy` P.hasInfix "trailing_whitespace"
+      stdout `shouldNotSatisfy` P.hasInfix "end_of_file_fixer"
+      stdout `shouldSatisfy` P.hasInfix "check_merge_conflict"
+
+    it "runs all rules when none are specified" $ do
+      (code, stdout, _) <-
+        withGitRepo $ \git -> do
+          setupLintTest git
+          readHooky ["lint", "test.txt"]
+      code `shouldBe` ExitFailure 1
+      stdout `shouldSatisfy` P.hasInfix "trailing_whitespace"
+      stdout `shouldSatisfy` P.hasInfix "end_of_file_fixer"
+      stdout `shouldSatisfy` P.hasInfix "check_merge_conflict"
+
+    it "only fixes issues for specified rules" $ do
+      (code, stdout, _) <-
+        withGitRepo $ \git -> do
+          setupLintTest git
+          result <- readHooky ["lint", "--rule=trailing_whitespace", "--fix", "test.txt"]
+          readFile "test.txt" `shouldSatisfy` P.returns (P.eq "hello\nworld")
+          pure result
+      code `shouldBe` ExitFailure 1
+      stdout `shouldSatisfy` P.hasInfix "trailing_whitespace"
+      stdout `shouldNotSatisfy` P.hasInfix "end_of_file_fixer"
+      stdout `shouldNotSatisfy` P.hasInfix "check_merge_conflict"
+
+    it "respects SKIP when selecting rules" $ do
+      (code, stdout, _) <-
+        withGitRepo $ \git -> do
+          setupLintTest git
+          readHookyWithEnv
+            "SKIP=end_of_file_fixer"
+            [ "lint"
+            , "-r"
+            , "end_of_file_fixer"
+            , "-r"
+            , "trailing_whitespace"
+            , "-r"
+            , "check_merge_conflict"
+            , "test.txt"
+            ]
+      code `shouldBe` ExitFailure 1
+      stdout `shouldSatisfy` P.hasInfix "trailing_whitespace"
+      stdout `shouldNotSatisfy` P.hasInfix "end_of_file_fixer"
+      stdout `shouldSatisfy` P.hasInfix "check_merge_conflict"
+
 runHooky :: [String] -> IO ExitCode
 runHooky args = do
   HookyExe hooky <- getFixture
@@ -347,11 +405,39 @@ readHooky args = do
   Text.hPutStrLn IO.stderr stderr
   pure (code, CSI.strip stdout, CSI.strip stderr)
 
+runHookyWithEnv :: String -> [String] -> IO ExitCode
+runHookyWithEnv env args = do
+  HookyExe hooky <- getFixture
+  Process.withCreateProcess (Process.proc "env" $ [env, hooky] <> args) $ \_ _ _ h -> do
+    Process.waitForProcess h
+
+readHookyWithEnv :: String -> [String] -> IO (ExitCode, Text, Text)
+readHookyWithEnv env args = do
+  HookyExe hooky <- getFixture
+  (code, stdoutS, stderrS) <- Process.readProcessWithExitCode "env" ([env, hooky] <> args) ""
+  let (stdout, stderr) = (Text.pack stdoutS, Text.pack stderrS)
+  Text.hPutStrLn IO.stdout stdout
+  Text.hPutStrLn IO.stderr stderr
+  pure (code, CSI.strip stdout, CSI.strip stderr)
+
 commitHookyEofFixer :: TestGitClient -> IO ()
 commitHookyEofFixer git = do
   writeFile ".hooky.kdl" hookyConfigEofFixer
   git.exec ["add", ".hooky.kdl"]
   git.exec ["commit", "-m", "test"]
+
+setupLintTest :: TestGitClient -> IO ()
+setupLintTest git = do
+  writeFile ".hooky.kdl" $
+    """
+    lint_rules {
+      - trailing_whitespace
+      - end_of_file_fixer
+      - check_merge_conflict
+    }
+    """
+  writeFile "test.txt" "hello   \nworld"
+  git.exec ["add", "."]
 
 hookyConfigEofFixer :: String
 hookyConfigEofFixer =
