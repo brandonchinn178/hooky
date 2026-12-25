@@ -17,7 +17,7 @@ packages:
     url: https://github.com/brandonchinn178/concurrent-output/archive/a40a4d16e7836b56a682779c1ac6882739ba6a9b.tar.gz
 snapshots:
 - completed:
-    sha256: d8195bf6afd22998df78e354b7834b645ec8a104d294cddc97934b7e42edc97f
-    size: 758068
-    url: https://raw.githubusercontent.com/commercialhaskell/stackage-snapshots/master/nightly/2026/6/5.yaml
-  original: nightly-2026-06-05
+    sha256: 23ca502764e6221a9ee18f62277b244f0c1aecbe528ed14dd514c4627add249c
+    size: 849491
+    url: https://raw.githubusercontent.com/commercialhaskell/stackage-snapshots/master/lts/25/2.yaml
+  original: lts-25.2
