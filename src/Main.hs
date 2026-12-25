@@ -149,9 +149,8 @@ loadCLI =
     pure CLI{run, options = CLIOptions{..}}
 
   parseInternalCommand =
-    Opt.subparser . (Opt.internal <>) . mconcat . map mkCommand $
-      [ cmdRunGit
-      ]
+    -- LSP suggested that
+    (Opt.subparser . (Opt.internal <>) . mconcat) [mkCommand cmdRunGit]
   parseCommand =
     Opt.hsubparser . mconcat . map mkCommand $
       [ cmdInstall
@@ -438,6 +437,7 @@ cmdLint =
 data Cmd_Lint = Cmd_Lint
   { fileTarget :: GitFileTarget
   , autofix :: Bool
+  , chosenRules :: Maybe (Set Text)
   }
 
 instance IsCLICommand Cmd_Lint where
@@ -448,6 +448,13 @@ instance IsCLICommand Cmd_Lint where
         [ Opt.long "fix"
         , Opt.help "Whether to fix issues"
         ]
+    chosenRules <-
+      Opt.optional . fmap Set.fromList . Opt.some $
+        Opt.strOption . mconcat $
+          [ Opt.long "rule"
+          , Opt.short 'r'
+          , Opt.help "Apply specific rule"
+          ]
     pure Cmd_Lint{..}
 
   cliCommandRun _ cmd env = do
@@ -457,6 +464,7 @@ instance IsCLICommand Cmd_Lint where
         LintOptions
           { autofix = cmd.autofix
           , files
+          , chosenRules = cmd.chosenRules
           }
     Text.putStrLn $ renderLintReport report
     unless (lintReportSuccess report) $ do

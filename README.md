@@ -63,6 +63,12 @@ Download the appropriate binary from the [GitHub releases page](https://github.c
 * `hooky fix [FILES ...] [-k HOOK]`
     * Same as `hooky run`, except runs in `fix` mode
 
+* `hooky lint FILES ... [-r RULE] [--fix]`
+    * Runs the rules configured in `lint_rules`
+    * `--rule`/`-r` may be specified multiple times to select which rules to run
+    * If no rules are specified, all configured rules are run
+    * `--fix` automatically fixes issues where possible
+
 ### Git pre-commit hook behavior
 
 After running `hooky install`, Hooky will do the following whenever you run `git commit`:

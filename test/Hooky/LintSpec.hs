@@ -392,6 +392,7 @@ defaultOptions =
   LintOptions
     { autofix = False
     , files = mempty
+    , chosenRules = mempty
     }
 
 gitFiles :: [FilePath] -> Map OsPath GitFile
