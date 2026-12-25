@@ -6,13 +6,10 @@
 module Hooky.E2ESpec (spec) where
 
 import Control.Monad (forM_, (<=<))
-import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Text.IO qualified as Text
 import Hooky.Internal.Output (allOutputFormats, renderOutputFormat)
 import Hooky.TestUtils.Git (TestGitClient (..), withGitRepo)
-import Hooky.TestUtils.Hooky (HookyExe (..))
-import Hooky.Utils.CSI qualified as CSI
+import Hooky.TestUtils.Hooky qualified as Hooky
 import Skeletest
 import Skeletest.Predicate qualified as P
 import System.Directory (
@@ -24,9 +21,7 @@ import System.Directory (
  )
 import System.Exit (ExitCode (..))
 import System.FilePath qualified as FilePath
-import System.IO qualified as IO
 import System.OsPath (osp, (</>))
-import System.Process qualified as Process
 import System.Timeout (timeout)
 
 spec :: Spec
@@ -42,7 +37,7 @@ spec_gitCommit = do
       writeFile ".hooky.kdl" hookyConfigEofFixer
       writeFile "good.txt" "good\n"
       writeFile "bad.txt" "bad"
-      runHooky ["install"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
+      Hooky.run ["install"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
       git.exec ["add", ".hooky.kdl", "good.txt", "bad.txt"]
       (code0, _, stderr0) <- git.run ["commit", "-m", "initial commit"]
       code0 `shouldBe` ExitFailure 1
@@ -58,7 +53,7 @@ spec_gitCommit = do
 
     it "uses the hooky config in the worktree" . withGitRepo $ \git -> do
       writeFile ".hooky.kdl" ""
-      runHooky ["install"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
+      Hooky.run ["install"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
       git.exec ["add", "."] *> git.exec ["commit", "-m", "initial"]
 
       git.exec ["worktree", "add", "./worktree"]
@@ -81,7 +76,7 @@ spec_hookyRun = do
         writeFile "bad-untracked.txt" "bad"
         git.exec ["add", "good.txt", "bad-in-stage.txt"]
         writeFile "bad-in-stage.txt" "good\n"
-        runHooky ["run"] `shouldSatisfy` P.returns (P.eq (ExitFailure 1))
+        Hooky.run ["run"] `shouldSatisfy` P.returns (P.eq (ExitFailure 1))
 
       withGitRepo $ \git -> do
         commitHookyEofFixer git
@@ -90,15 +85,15 @@ spec_hookyRun = do
         writeFile "bad-untracked.txt" "bad"
         git.exec ["add", "good.txt", "bad-modified.txt"]
         writeFile "bad-modified.txt" "bad"
-        runHooky ["run"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
+        Hooky.run ["run"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
 
     it "errors if multiple file selection flags are passed" $ do
-      (code, _, stderr) <- readHooky ["run", "--all", "--modified"]
+      (code, _, stderr) <- Hooky.runWith $ Hooky.teeOutput . Hooky.args ["run", "--all", "--modified"]
       code `shouldBe` ExitFailure 1
       stderr `shouldBe` "Expected exactly one of: FILES, --modified, --staged, --all, --prev\n"
 
     it "errors if file argument and flags are both passed" $ do
-      (code, _, stderr) <- readHooky ["run", "--all", "file.txt"]
+      (code, _, stderr) <- Hooky.runWith $ Hooky.teeOutput . Hooky.args ["run", "--all", "file.txt"]
       code `shouldBe` ExitFailure 1
       stderr `shouldBe` "Expected exactly one of: FILES, --modified, --staged, --all, --prev\n"
 
@@ -108,17 +103,17 @@ spec_hookyRun = do
         writeFile "bad.txt" "bad"
         git.exec ["add", "bad.txt"] >> git.exec ["commit", "-m", "test"]
         removeFile "bad.txt"
-        runHooky ["run", "--all"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
+        Hooky.run ["run", "--all"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
 
     it "works on files with whitespace in name" $ do
       withGitRepo $ \git -> do
         commitHookyEofFixer git
         writeFile "foo bar.txt" "bad"
         git.exec ["add", "foo bar.txt"]
-        runHooky ["run", "-a"] `shouldSatisfy` P.returns (P.eq (ExitFailure 1))
+        Hooky.run ["run", "-a"] `shouldSatisfy` P.returns (P.eq (ExitFailure 1))
         writeFile "foo bar.txt" "good\n"
         git.exec ["add", "foo bar.txt"]
-        runHooky ["run", "-a"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
+        Hooky.run ["run", "-a"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
 
     it "works after `git mv`" $ do
       withGitRepo $ \git -> do
@@ -126,7 +121,7 @@ spec_hookyRun = do
         writeFile "good.txt" ""
         git.exec ["add", "good.txt"] >> git.exec ["commit", "-m", "test"]
         git.exec ["mv", "good.txt", "good-moved.txt"]
-        runHooky ["run"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
+        Hooky.run ["run"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
 
     it "stashes intent-to-add files" $ do
       withGitRepo $ \git -> do
@@ -138,7 +133,7 @@ spec_hookyRun = do
               stdout `shouldBe` "bad.txt"
               readFile "bad.txt" `shouldSatisfy` P.returns (P.eq "bad")
         checkIntentToAdd
-        runHooky ["run", "--stash", "--all"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
+        Hooky.run ["run", "--stash", "--all"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
         checkIntentToAdd
 
     it "stashes untracked files" $ do
@@ -150,7 +145,7 @@ spec_hookyRun = do
               stdout `shouldBe` "bad.txt"
               readFile "bad.txt" `shouldSatisfy` P.returns (P.eq "bad")
         checkUntracked
-        runHooky ["run", "--stash", "--all"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
+        Hooky.run ["run", "--stash", "--all"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
         checkUntracked
 
     it "stashes unstaged renamed files" $ do
@@ -166,7 +161,7 @@ spec_hookyRun = do
         renameFile "test2.txt" "test2-new.txt"
         git.exec ["add", "-N", "test2-new.txt"]
         (_, before, _) <- git.run ["status"]
-        runHooky ["run"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
+        Hooky.run ["run"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
         (_, after, _) <- git.run ["status"]
         after `shouldBe` before
 
@@ -174,7 +169,7 @@ spec_hookyRun = do
       withGitRepo $ \git -> do
         commitHookyEofFixer git
         writeFile ".hooky.kdl" $ hookyConfigEofFixer <> "\n\n\n"
-        (code, _, stderr) <- readHooky ["run", "--stash", "--staged"]
+        (code, _, stderr) <- Hooky.runWith $ Hooky.teeOutput . Hooky.args ["run", "--stash", "--staged"]
         code `shouldBe` ExitFailure 1
         stderr `shouldBe` ".hooky.kdl has changes, stage it first\n"
 
@@ -210,7 +205,7 @@ spec_hookyRun = do
             writeFile "file.pass" "good\n"
             writeFile "file.fail" "bad"
             git.exec ["add", "."]
-            readHooky ["run", "--all", flag]
+            Hooky.runWith $ Hooky.teeOutput . Hooky.args ["run", "--all", flag]
         code `shouldBe` ExitFailure 1
         scrubDuration stdout `shouldSatisfy` P.matchesSnapshot
 
@@ -219,7 +214,7 @@ spec_hookyRun = do
         commitHookyEofFixer git
         createDirectory "foo"
         writeFile "foo/bar.txt" "asdf"
-        (code, stdout, _) <- readHooky ["run", "foo"]
+        (code, stdout, _) <- Hooky.runWith $ Hooky.teeOutput . Hooky.args ["run", "foo"]
         code `shouldBe` ExitFailure 1
         stdout `shouldSatisfy` P.hasInfix "foo/bar.txt"
 
@@ -228,7 +223,7 @@ spec_hookyRun = do
         commitHookyEofFixer git
         writeFile "foo.txt" "bad"
         createFileLink "foo" "foo-link"
-        (code, _, _) <- readHooky ["run", "foo-link"]
+        (code, _, _) <- Hooky.runWith $ Hooky.teeOutput . Hooky.args ["run", "foo-link"]
         code `shouldBe` ExitSuccess
 
     it "treats symlinked directories as a symlink" $ do
@@ -237,7 +232,7 @@ spec_hookyRun = do
         createDirectory "foo"
         createDirectoryLink "foo" "foo-link"
         writeFile "foo/bar.txt" "bad"
-        (code, _, _) <- readHooky ["run", "foo-link"]
+        (code, _, _) <- Hooky.runWith $ Hooky.teeOutput . Hooky.args ["run", "foo-link"]
         code `shouldBe` ExitSuccess
 
     it "runs on all files in implicit symlinked directory" $ do
@@ -262,7 +257,7 @@ spec_hookyRun = do
         createDirectoryLink "foo" "foo-link"
         writeFile "foo/bar.txt" ""
         git.exec ["add", "foo", "foo-link"]
-        (code, _, _) <- readHooky ["run"]
+        (code, _, _) <- Hooky.runWith $ Hooky.teeOutput . Hooky.args ["run"]
         code `shouldBe` ExitSuccess
 
     describe "skipping hooks with env var" $ do
@@ -286,7 +281,8 @@ spec_hookyRun = do
           writeFile "test.good" "test\n"
           writeFile "test.bad" "test"
           git.exec ["add", "."]
-          runHookyWithEnv "SKIP=hooky2" ["run", "--all"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
+          Hooky.runWith (Hooky.env "SKIP" "hooky2" . Hooky.args ["run", "--all"])
+            `shouldSatisfy` P.returns (P.eq ExitSuccess)
 
       it "skips hooky lint rules" $ do
         withGitRepo $ \git -> do
@@ -303,7 +299,8 @@ spec_hookyRun = do
             """
           writeFile "test.txt" "test"
           git.exec ["add", "."]
-          runHookyWithEnv "SKIP=end_of_file_fixer" ["run", "--all"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
+          Hooky.runWith (Hooky.env "SKIP" "end_of_file_fixer" . Hooky.args ["run", "--all"])
+            `shouldSatisfy` P.returns (P.eq ExitSuccess)
 
 spec_hookyLint :: Spec
 spec_hookyLint = do
@@ -347,14 +344,14 @@ spec_hookyLint = do
         git.exec ["commit", "-m", "test", "-q"]
 
         maybe (failTest "Timed out") pure <=< timeout 2_000_000 $ do
-          code <- runHooky ["run", "-a", "--format=verbose"]
+          code <- Hooky.run ["run", "-a", "--format=verbose"]
           code `shouldBe` ExitSuccess
 
     it "runs only the specified rule" $ do
       (code, stdout, _) <-
         withGitRepo $ \git -> do
           setupLintTest git
-          readHooky ["lint", "--rule=trailing_whitespace", "test.txt"]
+          Hooky.runWith $ Hooky.teeOutput . Hooky.args ["lint", "--rule=trailing_whitespace", "test.txt"]
       code `shouldBe` ExitFailure 1
       stdout `shouldSatisfy` P.hasInfix "trailing_whitespace"
       stdout `shouldNotSatisfy` P.hasInfix "end_of_file_fixer"
@@ -364,7 +361,7 @@ spec_hookyLint = do
       (code, stdout, _) <-
         withGitRepo $ \git -> do
           setupLintTest git
-          readHooky ["lint", "-r", "trailing_whitespace", "-r", "check_merge_conflict", "test.txt"]
+          Hooky.runWith $ Hooky.teeOutput . Hooky.args ["lint", "-r", "trailing_whitespace", "-r", "check_merge_conflict", "test.txt"]
       code `shouldBe` ExitFailure 1
       stdout `shouldSatisfy` P.hasInfix "trailing_whitespace"
       stdout `shouldNotSatisfy` P.hasInfix "end_of_file_fixer"
@@ -374,7 +371,7 @@ spec_hookyLint = do
       (code, stdout, _) <-
         withGitRepo $ \git -> do
           setupLintTest git
-          readHooky ["lint", "test.txt"]
+          Hooky.runWith $ Hooky.teeOutput . Hooky.args ["lint", "test.txt"]
       code `shouldBe` ExitFailure 1
       stdout `shouldSatisfy` P.hasInfix "trailing_whitespace"
       stdout `shouldSatisfy` P.hasInfix "end_of_file_fixer"
@@ -384,7 +381,7 @@ spec_hookyLint = do
       (code, stdout, _) <-
         withGitRepo $ \git -> do
           setupLintTest git
-          result <- readHooky ["lint", "--rule=trailing_whitespace", "--fix", "test.txt"]
+          result <- Hooky.runWith $ Hooky.teeOutput . Hooky.args ["lint", "--rule=trailing_whitespace", "--fix", "test.txt"]
           readFile "test.txt" `shouldSatisfy` P.returns (P.eq "hello\nworld")
           pure result
       code `shouldBe` ExitFailure 1
@@ -396,51 +393,23 @@ spec_hookyLint = do
       (code, stdout, _) <-
         withGitRepo $ \git -> do
           setupLintTest git
-          readHookyWithEnv
-            "SKIP=end_of_file_fixer"
-            [ "lint"
-            , "-r"
-            , "end_of_file_fixer"
-            , "-r"
-            , "trailing_whitespace"
-            , "-r"
-            , "check_merge_conflict"
-            , "test.txt"
-            ]
+          Hooky.runWith $
+            Hooky.teeOutput
+              . Hooky.env "SKIP" "end_of_file_fixer"
+              . Hooky.args
+                [ "lint"
+                , "-r"
+                , "end_of_file_fixer"
+                , "-r"
+                , "trailing_whitespace"
+                , "-r"
+                , "check_merge_conflict"
+                , "test.txt"
+                ]
       code `shouldBe` ExitFailure 1
       stdout `shouldSatisfy` P.hasInfix "trailing_whitespace"
       stdout `shouldNotSatisfy` P.hasInfix "end_of_file_fixer"
       stdout `shouldSatisfy` P.hasInfix "check_merge_conflict"
-
-runHooky :: [String] -> IO ExitCode
-runHooky args = do
-  HookyExe hooky <- getFixture
-  Process.withCreateProcess (Process.proc hooky args) $ \_ _ _ h -> do
-    Process.waitForProcess h
-
-readHooky :: [String] -> IO (ExitCode, Text, Text)
-readHooky args = do
-  HookyExe hooky <- getFixture
-  (code, stdoutS, stderrS) <- Process.readProcessWithExitCode hooky args ""
-  let (stdout, stderr) = (Text.pack stdoutS, Text.pack stderrS)
-  Text.hPutStrLn IO.stdout stdout
-  Text.hPutStrLn IO.stderr stderr
-  pure (code, CSI.strip stdout, CSI.strip stderr)
-
-runHookyWithEnv :: String -> [String] -> IO ExitCode
-runHookyWithEnv env args = do
-  HookyExe hooky <- getFixture
-  Process.withCreateProcess (Process.proc "env" $ [env, hooky] <> args) $ \_ _ _ h -> do
-    Process.waitForProcess h
-
-readHookyWithEnv :: String -> [String] -> IO (ExitCode, Text, Text)
-readHookyWithEnv env args = do
-  HookyExe hooky <- getFixture
-  (code, stdoutS, stderrS) <- Process.readProcessWithExitCode "env" ([env, hooky] <> args) ""
-  let (stdout, stderr) = (Text.pack stdoutS, Text.pack stderrS)
-  Text.hPutStrLn IO.stdout stdout
-  Text.hPutStrLn IO.stderr stderr
-  pure (code, CSI.strip stdout, CSI.strip stderr)
 
 commitHookyEofFixer :: TestGitClient -> IO ()
 commitHookyEofFixer git = do
