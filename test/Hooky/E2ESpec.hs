@@ -31,6 +31,12 @@ import System.Timeout (timeout)
 
 spec :: Spec
 spec = do
+  spec_gitCommit
+  spec_hookyRun
+  spec_hookyLint
+
+spec_gitCommit :: Spec
+spec_gitCommit = do
   describe "git commit" $ do
     it "runs hooky" . withGitRepo $ \git -> do
       writeFile ".hooky.kdl" hookyConfigEofFixer
@@ -64,6 +70,8 @@ spec = do
       code `shouldBe` ExitFailure 1
       stderr `shouldSatisfy` P.hasInfix "1 hook failed"
 
+spec_hookyRun :: Spec
+spec_hookyRun = do
   describe "hooky run" $ do
     it "defaults to --stash --staged" $ do
       withGitRepo $ \git -> do
@@ -297,7 +305,21 @@ spec = do
           git.exec ["add", "."]
           runHookyWithEnv "SKIP=end_of_file_fixer" ["run", "--all"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
 
+spec_hookyLint :: Spec
+spec_hookyLint = do
   describe "hooky lint" $ do
+    let setupLintTest git = do
+          writeFile ".hooky.kdl" $
+            """
+            lint_rules {
+              - trailing_whitespace
+              - end_of_file_fixer
+              - check_merge_conflict
+            }
+            """
+          writeFile "test.txt" "hello   \nworld"
+          git.exec ["add", "."]
+
     it "works on large repos using pass_files=file" $ do
       withGitRepo $ \git -> do
         writeFile ".hooky.kdl" $
@@ -425,19 +447,6 @@ commitHookyEofFixer git = do
   writeFile ".hooky.kdl" hookyConfigEofFixer
   git.exec ["add", ".hooky.kdl"]
   git.exec ["commit", "-m", "test"]
-
-setupLintTest :: TestGitClient -> IO ()
-setupLintTest git = do
-  writeFile ".hooky.kdl" $
-    """
-    lint_rules {
-      - trailing_whitespace
-      - end_of_file_fixer
-      - check_merge_conflict
-    }
-    """
-  writeFile "test.txt" "hello   \nworld"
-  git.exec ["add", "."]
 
 hookyConfigEofFixer :: String
 hookyConfigEofFixer =
