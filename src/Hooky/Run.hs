@@ -7,9 +7,6 @@
 module Hooky.Run (
   RunOptions (..),
   runHooks,
-
-  -- * Exported for testing
-  chunkByTotalLength,
 ) where
 
 import Control.Concurrent (threadDelay)
@@ -139,12 +136,12 @@ withStash git mode = bracket' saveUntracked restoreUntracked . bracket' save res
     if null untrackedFiles
       then pure Nothing
       else do
-        execWithFiles git ["add", "--intent-to-add"] untrackedFiles
+        git.xargsExec ["add", "--intent-to-add"] untrackedFiles
         pure $ Just untrackedFiles
   restoreUntracked = \case
     Nothing -> pure ()
     Just untrackedFiles -> do
-      execWithFiles git ["rm", "--cached"] untrackedFiles
+      git.xargsExec ["rm", "--cached"] untrackedFiles
 
   save = do
     -- Get a phantom commit that includes staged files
@@ -177,7 +174,7 @@ withStash git mode = bracket' saveUntracked restoreUntracked . bracket' save res
         git.clearChanges
         itaFiles <- map Text.unpack <$> git.getLinesFrom ["diff", "--name-only", "--diff-filter=A"]
         unless (null itaFiles) $ do
-          execWithFiles git ["rm", "--force"] itaFiles -- Remove intent-to-add files; persisted in the diff
+          git.xargsExec ["rm", "--force"] itaFiles -- Remove intent-to-add files; persisted in the diff
         pure $ Just (stashFile, itaFiles)
   restore = \case
     Nothing -> pure ()
@@ -211,38 +208,7 @@ withStash git mode = bracket' saveUntracked restoreUntracked . bracket' save res
                 ]
       -- Re-apply intent-to-add state
       unless (null itaFiles) $ do
-        execWithFiles git ["add", "--intent-to-add"] itaFiles
-
-{----- Chunked git file arguments -----}
-
--- | Run a git command with the given files as pathspec arguments, splitting
--- the files across multiple invocations so that no single invocation's
--- argument list grows large enough to hit the OS limit
--- (@Argument list too long@), e.g. when stashing a large untracked
--- @node_modules@ directory.
-execWithFiles :: GitClient -> [String] -> [FilePath] -> IO ()
-execWithFiles git args files =
-  forM_ (chunkByTotalLength maxChunkLength files) $ \chunk ->
-    git.exec $ args <> ["--"] <> chunk
- where
-  -- Well below the smallest common ARG_MAX (256 KiB on macOS), leaving
-  -- room for the environment and for multi-byte characters in paths.
-  maxChunkLength = 32768
-
--- | Split a list into chunks whose elements' total length (plus one
--- separator per element) does not exceed the given budget. A single
--- element longer than the budget forms a chunk by itself. The order and
--- contents of the list are preserved.
-chunkByTotalLength :: Int -> [String] -> [[String]]
-chunkByTotalLength _ [] = []
-chunkByTotalLength budget (x : xs) =
-  let (chunk, rest) = takeChunk (length x) [x] xs
-   in reverse chunk : chunkByTotalLength budget rest
- where
-  takeChunk _ acc [] = (acc, [])
-  takeChunk total acc (y : ys)
-    | total + 1 + length y <= budget = takeChunk (total + 1 + length y) (y : acc) ys
-    | otherwise = (acc, y : ys)
+        git.xargsExec ["add", "--intent-to-add"] itaFiles
 
 runHookCmds :: Config -> DiffChecker -> OutputFormat -> Int -> [HookCmd] -> IO [(Text, HookResult)]
 runHookCmds config checkDiffs format maxHooks = displayConsoleRegions . pooledMapConcurrentlyN maxHooks run
@@ -444,5 +410,5 @@ initDiffChecker git mode = \hookOutput action -> do
       pure HookFailed
     Mode_FixAdd -> do
       modifiedFiles <- resolveGitFiles git FilesModified
-      execWithFiles git ["add"] [OsPath.toFilePath path | path <- Map.keys modifiedFiles]
+      git.xargsExec ["add"] [OsPath.toFilePath path | path <- Map.keys modifiedFiles]
       pure result
