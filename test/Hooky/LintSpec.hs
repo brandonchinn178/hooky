@@ -234,6 +234,12 @@ spec = do
       lintReportSuccess report `shouldBe` False
       renderLintReport report `shouldSatisfy` P.matchesSnapshot
 
+    it "skips binary files" . withGitRepo $ \git -> do
+      writeFile "binary.bin" "<<<<<<< \0\ntest" >> git.exec ["add", "binary.bin"]
+      report <-
+        runLintRules git.client config defaultOptions{files = gitFiles ["binary.bin"]}
+      lintReportSuccess report `shouldBe` True
+
     it "skips files failing glob" . withGitRepo $ \git -> do
       writeFile "foo.txt" "" >> git.exec ["add", "foo.txt"] >> git.exec ["commit", "-m", "Initial commit"]
       git.exec ["switch", "-c", "branch1", "main"] >> writeFile "foo.txt" "branch1" >> git.exec ["add", "foo.txt"] >> git.exec ["commit", "-m", "branch1"]
@@ -303,6 +309,13 @@ spec = do
           readFile "foo.txt" `shouldSatisfy` P.returns (P.eq "test\ntest\n")
           pure report
       lintReportSuccess report `shouldBe` False
+
+    it "skips binary files" . withGitRepo $ \git -> do
+      writeFile "binary.bin" "test\0\ntest" >> git.exec ["add", "binary.bin"]
+      report <-
+        runLintRules git.client config defaultOptions{autofix = True, files = gitFiles ["binary.bin"]}
+      lintReportSuccess report `shouldBe` True
+      readFile "binary.bin" `shouldSatisfy` P.returns (P.eq "test\0\ntest")
 
     it "skips files failing glob" . withGitRepo $ \git -> do
       writeFile "foo.txt" "test\ntest" >> git.exec ["add", "foo.txt"]
@@ -377,6 +390,12 @@ spec = do
           pure report
       lintReportSuccess report `shouldBe` False
       renderLintReport report `shouldSatisfy` P.matchesSnapshot
+
+    it "skips binary files" . withGitRepo $ \git -> do
+      writeFile "binary.bin" "test\0  \ntest" >> git.exec ["add", "binary.bin"]
+      report <-
+        runLintRules git.client config defaultOptions{files = gitFiles ["binary.bin"]}
+      lintReportSuccess report `shouldBe` True
 
     it "skips files failing glob" . withGitRepo $ \git -> do
       writeFile "bad.txt" "test  \ntest\n" >> git.exec ["add", "bad.txt"]

@@ -23,6 +23,7 @@ module Hooky.Lint (
 import Control.DeepSeq (NFData (..))
 import Control.Monad (forM, when)
 import Data.Bifunctor (first)
+import Data.ByteString qualified as BS
 import Data.Char (isSpace)
 import Data.Foldable (foldlM)
 import Data.List.NonEmpty (NonEmpty)
@@ -157,9 +158,11 @@ runPerFileLintRules git options allLinters file =
         (\e -> if isDoesNotExistError e then Just e else Nothing)
         (OsPath.readFile' fp)
     pure $
-      -- Skip reading non-utf8 files
+      -- Skip reading binary and non-utf8 files
       case result of
-        Right bs | Right s <- Text.decodeUtf8' bs -> Just s
+        Right bs
+          | not (BS.elem 0 bs)
+          , Right s <- Text.decodeUtf8' bs -> Just s
         _ -> Nothing
 
   -- mapM that also threads state through the loop
