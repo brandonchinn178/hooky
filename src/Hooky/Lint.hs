@@ -23,7 +23,7 @@ module Hooky.Lint (
 import Control.DeepSeq (NFData (..))
 import Control.Monad (forM, when)
 import Data.Bifunctor (first)
-import Data.ByteString qualified as BS
+import Data.ByteString qualified as ByteString
 import Data.Char (isSpace)
 import Data.Foldable (foldlM)
 import Data.List.NonEmpty (NonEmpty)
@@ -161,7 +161,7 @@ runPerFileLintRules git options allLinters file =
       -- Skip reading binary and non-utf8 files
       case result of
         Right bs
-          | not (BS.elem 0 bs)
+          | not (ByteString.elem 0 bs)
           , Right s <- Text.decodeUtf8' bs -> Just s
         _ -> Nothing
 
