@@ -160,7 +160,7 @@ spec_hookyRun = do
           `shouldSatisfy` P.returns (P.eq ExitSuccess)
         (_, stdout, _) <-
           git.run ["ls-files", "--others", "--exclude-standard"]
-        length (lines stdout) `shouldBe` 500
+        length (Text.lines stdout) `shouldBe` 500
         forM_ files $ \file ->
           readFile file `shouldSatisfy` P.returns (P.eq "bad")
 
