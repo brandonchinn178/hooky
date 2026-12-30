@@ -161,7 +161,7 @@ runPerFileLintRules git options allLinters file =
       -- Skip reading binary and non-utf8 files
       case result of
         Right bs
-          | not (ByteString.elem 0 bs)
+          | ByteString.notElem 0 bs
           , Right s <- Text.decodeUtf8' bs -> Just s
         _ -> Nothing
 
