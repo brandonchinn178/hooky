@@ -50,11 +50,7 @@ instance HasField "run" GitClient ([String] -> IO (Either HookyError Text)) wher
   getField git args = Process.run . Process.getOutput $ git.proc args
 instance HasField "exec" GitClient ([String] -> IO ()) where
   getField git args = void . fromEitherM $ git.run args
--- | Run a git command with the given files as pathspec arguments via
--- @xargs@, so a large file list (e.g. a big untracked @node_modules@)
--- does not exceed the OS argument-list limit. Files are passed
--- NUL-separated on stdin.
-instance HasField "xargsExec" GitClient ([String] -> [String] -> IO ()) where
+instance HasField "xargsExec" GitClient ([String] -> [FilePath] -> IO ()) where
   getField git args files
     | null files = pure ()
     | otherwise =
