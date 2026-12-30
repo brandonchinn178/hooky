@@ -9,6 +9,7 @@ module Hooky.Run (
   runHooks,
 ) where
 
+import Control.Applicative ((<|>))
 import Control.Concurrent (threadDelay)
 import Control.Monad (forM_, unless, when)
 import Data.ByteString.Lazy qualified as LazyByteString
@@ -18,6 +19,7 @@ import Data.List.NonEmpty (NonEmpty)
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map.Lazy (Map)
 import Data.Map.Lazy qualified as Map
+import Data.Maybe (fromMaybe)
 import Data.Sequence qualified as Seq
 import Data.Set (Set)
 import Data.Set qualified as Set
@@ -74,6 +76,7 @@ import System.File.OsPath qualified as OsPath
 import System.IO qualified as IO
 import System.OsPath (OsPath, (</>))
 import System.Process (getCurrentPid)
+import System.Timeout qualified as Timeout
 import UnliftIO.Async (pooledMapConcurrentlyN, withAsync)
 import UnliftIO.Exception (
   bracket,
@@ -92,6 +95,7 @@ data RunOptions = RunOptions
   , fileTarget :: GitFileTarget
   , format :: OutputFormat
   , stash :: Bool
+  , timeout :: Maybe Int
   }
 
 instance HasField "autofix" RunOptions Bool where
@@ -256,6 +260,7 @@ data HookCmd = HookCmd
   , passFiles :: PassFilesMode
   , files :: Map OsPath GitFile
   , isSkip :: Bool
+  , timeout :: Maybe Int
   }
   deriving (Show)
 
@@ -270,6 +275,7 @@ resolveHook config options files hookConfig =
     , passFiles = hookConfig.passFiles
     , files = Map.filterWithKey isIncluded files
     , isSkip = hookConfig.name `Set.member` config.skippedHooks
+    , timeout = hookConfig.timeout <|> config.repo.timeout <|> options.timeout
     }
  where
   isIncluded path _ =
@@ -279,7 +285,22 @@ resolveHook config options files hookConfig =
 
 runHook :: DiffChecker -> HookOutput -> HookCmd -> IO HookResult
 runHook checkDiffs hookOutput hook = checkDiffs hookOutput $ do
-  code <-
+  mCode <-
+    case hook.timeout of
+      Nothing -> Just <$> runCmd
+      Just timeoutSecs -> Timeout.timeout (timeoutSecs * 1000000) runCmd
+  case mCode of
+    Nothing -> do
+      let timeoutSecs = fromMaybe 0 hook.timeout
+      hookOutput.log $ "Hook timed out after " <> LazyText.show timeoutSecs <> "s"
+      pure HookFailed
+    Just code ->
+      pure $
+        case code of
+          ExitSuccess -> HookPassed
+          ExitFailure _ -> HookFailed
+ where
+  runCmd =
     case hook.passFiles of
       PassFiles_None -> run hook.args
       PassFiles_XArgs -> runXargs [] hook.args
@@ -289,11 +310,6 @@ runHook checkDiffs hookOutput hook = checkDiffs hookOutput $ do
           forM_ hook.files $ \file -> Text.hPutStrLn h $ OsPath.toText file.path
           IO.hClose h
           run $ hook.args `NonEmpty.appendList` [Text.pack $ '@' : fp]
-  pure $
-    case code of
-      ExitSuccess -> HookPassed
-      ExitFailure _ -> HookFailed
- where
   run (cmd NonEmpty.:| args) =
     runProc cmd args ""
   runXargs xargsArgs cmdArgs =

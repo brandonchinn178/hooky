@@ -32,7 +32,7 @@ Download the appropriate binary from the [GitHub releases page](https://github.c
 
 ## Usage
 
-* `hooky install [--mode MODE] [--format FORMAT] [--absolute]`
+* `hooky install [--mode MODE] [--format FORMAT] [--timeout SECONDS] [--absolute]`
     * Registers `hooky` with git hooks.
     * `--mode` determines what to do when hooks modify files:
         * `check` (default) - Run the commands in `check` mode, which shouldn't modify files
@@ -42,6 +42,7 @@ Download the appropriate binary from the [GitHub releases page](https://github.c
         * `minimal` (default) - Only show full stdout of failed hooks.
         * `full` - Show passed/skipped hooks, without their stdout. Include durations for hooks that ran.
         * `verbose` - Show full stdout + duration of hooks that ran.
+    * `--timeout`: Timeout in seconds for each hook (default: no timeout)
     * `--absolute`: By default, the hook looks for any `hooky` executable on PATH; this option will instead save the absolute path to this `hooky` executable
     * If a flag is not provided, its value is taken from the [Global configuration](#global-configuration)
 
@@ -130,6 +131,8 @@ hook name_of_hook {
     * When multiple globs are specified, a file matches if:
         * Any positive globs match, AND
         * All negative globs don't match
+* `timeout`: The maximum number of seconds to run the command before timing out
+    * Defaults to the timeout in `defaults`
 
 You may also specify defaults in the `defaults` section. Available options are documented below:
 
@@ -137,6 +140,9 @@ You may also specify defaults in the `defaults` section. Available options are d
 defaults {
     // Any globs specified here are inherited by all hooks
     files *.py
+
+    // The default timeout for hooks, in seconds
+    timeout 30
 }
 ```
 
@@ -222,6 +228,12 @@ flags {
      * `hooky install`
      */
     --format minimal
+
+    /**
+     * The default --timeout to use when committing, in seconds, if not
+     * overridden in `hooky install` or `.hooky.kdl`
+     */
+    // --timeout
 
     /**
      * Defaults to not set; when set, enables --absolute in `hooky install`

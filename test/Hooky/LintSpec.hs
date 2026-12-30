@@ -408,6 +408,7 @@ defaultConfig rule =
     { repo =
         RepoConfig
           { fileGlobs = []
+          , timeout = Nothing
           , hooks = []
           , lintRules = [LintRule rule [toGlob "*"]]
           }

@@ -21,6 +21,7 @@ import System.Directory (
  )
 import System.Exit (ExitCode (..))
 import System.FilePath qualified as FilePath
+import System.IO.Temp (withSystemTempDirectory)
 import System.OsPath (osp, (</>))
 import System.Timeout (timeout)
 
@@ -64,6 +65,26 @@ spec_gitCommit = do
       (code, _, stderr) <- git2.run ["commit", "-m", "commit"]
       code `shouldBe` ExitFailure 1
       stderr `shouldSatisfy` P.hasInfix "1 hook failed"
+
+    it "times out hooks using --timeout" $ do
+      withGitRepo $ \git -> do
+        writeFile ".hooky.kdl" $
+          """
+          hook slow {
+            command sleep "5" {
+              pass_files none
+            }
+            files *
+          }
+
+          """
+        writeFile "file.txt" "test\n"
+        Hooky.run ["install", "--timeout", "1"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
+        git.exec ["add", "."]
+        result <- timeout 3_000_000 $ git.run ["commit", "-m", "test"]
+        (code, stdout, stderr) <- maybe (failTest "Timed out") pure result
+        code `shouldBe` ExitFailure 1
+        (stdout <> stderr) `shouldSatisfy` P.hasInfix "Hook timed out after 1s"
 
 spec_hookyRun :: Spec
 spec_hookyRun = do
@@ -172,6 +193,113 @@ spec_hookyRun = do
         (code, _, stderr) <- Hooky.runWith $ Hooky.teeOutput . Hooky.args ["run", "--stash", "--staged"]
         code `shouldBe` ExitFailure 1
         stderr `shouldBe` ".hooky.kdl has changes, stage it first\n"
+
+    describe "timeout" $ do
+      it "times out a hook configured with timeout" $ do
+        withGitRepo $ \git -> do
+          writeFile ".hooky.kdl" $
+            """
+            hook slow {
+              command sleep "5" {
+                pass_files none
+              }
+              timeout 1
+              files *
+            }
+
+            """
+          writeFile "file.txt" "test\n"
+          git.exec ["add", "."]
+          result <-
+            timeout 3_000_000 $
+              Hooky.runWith $
+                Hooky.teeOutput . Hooky.args ["run", "--all"]
+          (code, stdout, _) <- maybe (failTest "Timed out") pure result
+          code `shouldBe` ExitFailure 1
+          stdout `shouldSatisfy` P.hasInfix "Hook timed out after 1s"
+
+      it "times out a hook configured with defaults timeout" $ do
+        withGitRepo $ \git -> do
+          writeFile ".hooky.kdl" $
+            """
+            defaults {
+              timeout 1
+            }
+            hook slow {
+              command sleep "5" {
+                pass_files none
+              }
+              files *
+            }
+
+            """
+          writeFile "file.txt" "test\n"
+          git.exec ["add", "."]
+          result <-
+            timeout 3_000_000 $
+              Hooky.runWith $
+                Hooky.teeOutput . Hooky.args ["run", "--all"]
+          (code, stdout, _) <- maybe (failTest "Timed out") pure result
+          code `shouldBe` ExitFailure 1
+          stdout `shouldSatisfy` P.hasInfix "Hook timed out after 1s"
+
+      it "prefers hook timeout over defaults timeout" $ do
+        withGitRepo $ \git -> do
+          writeFile ".hooky.kdl" $
+            """
+            defaults {
+              timeout 1
+            }
+            hook slow {
+              command sleep "2" {
+                pass_files none
+              }
+              timeout 5
+              files *
+            }
+
+            """
+          writeFile "file.txt" "test\n"
+          git.exec ["add", "."]
+          result <-
+            timeout 5_000_000 $
+              Hooky.runWith $
+                Hooky.teeOutput . Hooky.args ["run", "--all"]
+          (code, _, _) <- maybe (failTest "Timed out") pure result
+          code `shouldBe` ExitSuccess
+
+      it "uses timeout from global settings" $ do
+        withSystemTempDirectory "hooky-config.XXXX" $ \configDir -> do
+          createDirectory (configDir FilePath.</> "hooky")
+          writeFile (configDir FilePath.</> "hooky" FilePath.</> "settings.kdl") $
+            """
+            flags {
+              --timeout 1
+            }
+
+            """
+          withGitRepo $ \git -> do
+            writeFile ".hooky.kdl" $
+              """
+              hook slow {
+                command sleep "5" {
+                  pass_files none
+                }
+                files *
+              }
+
+              """
+            writeFile "file.txt" "test\n"
+            git.exec ["add", "."]
+            result <-
+              timeout 3_000_000 $
+                Hooky.runWith $
+                  Hooky.teeOutput
+                    . Hooky.env "XDG_CONFIG_HOME" configDir
+                    . Hooky.args ["run", "--all"]
+            (code, stdout, _) <- maybe (failTest "Timed out") pure result
+            code `shouldBe` ExitFailure 1
+            stdout `shouldSatisfy` P.hasInfix "Hook timed out after 1s"
 
     forM_ allOutputFormats $ \format -> do
       let flag = Text.unpack $ "--format=" <> renderOutputFormat format

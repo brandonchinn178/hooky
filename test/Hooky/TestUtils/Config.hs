@@ -32,4 +32,5 @@ toHookConfig name args =
     , fixArgs = []
     , passFiles = PassFiles_XArgs
     , fileGlobs = [toGlob "*"]
+    , timeout = Nothing
     }

@@ -51,4 +51,5 @@ runOptions =
     , fileTarget = FilesGiven [FileArg [osp|.|]]
     , format = Format_Verbose
     , stash = False
+    , timeout = Nothing
     }

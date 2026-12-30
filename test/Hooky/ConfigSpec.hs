@@ -4,7 +4,8 @@
 module Hooky.ConfigSpec (spec) where
 
 import Data.Default (def)
-import Hooky.Config (parseRepoConfig)
+import Hooky.Config (parseGlobalConfig, parseRepoConfig)
+import Hooky.Config qualified as GlobalConfig (GlobalConfig (..))
 import Hooky.Config qualified as HookConfig (HookConfig (..))
 import Hooky.Config qualified as RepoConfig (RepoConfig (..))
 import Hooky.TestUtils.Config (toHookConfig)
@@ -16,6 +17,7 @@ spec :: Spec
 spec = do
   defaultsSpec
   hookSpec
+  globalSpec
   lintRulesSpec
 
 defaultsSpec :: Spec
@@ -48,6 +50,20 @@ defaultsSpec = do
             expected =
               def
                 { RepoConfig.fileGlobs = [toGlob "*.hs", toGlob "*.md"]
+                }
+        parseRepoConfig input `shouldBe` Right expected
+
+    describe "timeout" $ do
+      it "supports specifying timeout" $ do
+        let input =
+              """
+              defaults {
+                timeout 30
+              }
+              """
+            expected =
+              def
+                { RepoConfig.timeout = Just 30
                 }
         parseRepoConfig input `shouldBe` Right expected
 
@@ -93,6 +109,43 @@ hookSpec = do
                     ]
                 }
         parseRepoConfig input `shouldBe` Right expected
+
+    describe "timeout" $ do
+      it "supports specifying timeout" $ do
+        let input =
+              """
+              hook myHook {
+                command foo
+                files *
+                timeout 30
+              }
+              """
+            expected =
+              def
+                { RepoConfig.hooks =
+                    [ (toHookConfig "myHook" ["foo"])
+                        { HookConfig.timeout = Just 30
+                        }
+                    ]
+                }
+        parseRepoConfig input `shouldBe` Right expected
+
+globalSpec :: Spec
+globalSpec = do
+  describe "flags" $ do
+    describe "--timeout" $ do
+      it "supports specifying timeout" $ do
+        let input =
+              """
+              flags {
+                --timeout 30
+              }
+              """
+            expected =
+              def
+                { GlobalConfig.timeout = Just 30
+                }
+        parseGlobalConfig input `shouldBe` Right expected
 
 lintRulesSpec :: Spec
 lintRulesSpec = do
