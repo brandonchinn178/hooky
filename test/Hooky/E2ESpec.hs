@@ -148,6 +148,22 @@ spec_hookyRun = do
         Hooky.run ["run", "--stash", "--all"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
         checkUntracked
 
+    it "stashes a large number of untracked files" $ do
+      withGitRepo $ \git -> do
+        commitHookyEofFixer git
+        let files =
+              [ "untracked-" <> replicate 80 'a' <> "-" <> show i <> ".txt"
+              | i <- [1 .. 500 :: Int]
+              ]
+        forM_ files $ \file -> writeFile file "bad"
+        Hooky.run ["run", "--stash", "--all"]
+          `shouldSatisfy` P.returns (P.eq ExitSuccess)
+        (_, stdout, _) <-
+          git.run ["ls-files", "--others", "--exclude-standard"]
+        length (Text.lines stdout) `shouldBe` 500
+        forM_ files $ \file ->
+          readFile file `shouldSatisfy` P.returns (P.eq "bad")
+
     it "stashes unstaged renamed files" $ do
       withGitRepo $ \git -> do
         commitHookyEofFixer git

@@ -136,12 +136,12 @@ withStash git mode = bracket' saveUntracked restoreUntracked . bracket' save res
     if null untrackedFiles
       then pure Nothing
       else do
-        git.exec $ ["add", "--intent-to-add", "--"] <> untrackedFiles
+        git.xargsExec ["add", "--intent-to-add"] untrackedFiles
         pure $ Just untrackedFiles
   restoreUntracked = \case
     Nothing -> pure ()
     Just untrackedFiles -> do
-      git.exec $ ["rm", "--cached", "--"] <> untrackedFiles
+      git.xargsExec ["rm", "--cached"] untrackedFiles
 
   save = do
     -- Get a phantom commit that includes staged files
@@ -174,7 +174,7 @@ withStash git mode = bracket' saveUntracked restoreUntracked . bracket' save res
         git.clearChanges
         itaFiles <- map Text.unpack <$> git.getLinesFrom ["diff", "--name-only", "--diff-filter=A"]
         unless (null itaFiles) $ do
-          git.exec $ ["rm", "--force", "--"] <> itaFiles -- Remove intent-to-add files; persisted in the diff
+          git.xargsExec ["rm", "--force"] itaFiles -- Remove intent-to-add files; persisted in the diff
         pure $ Just (stashFile, itaFiles)
   restore = \case
     Nothing -> pure ()
@@ -208,7 +208,7 @@ withStash git mode = bracket' saveUntracked restoreUntracked . bracket' save res
                 ]
       -- Re-apply intent-to-add state
       unless (null itaFiles) $ do
-        git.exec $ ["add", "--intent-to-add", "--"] <> itaFiles
+        git.xargsExec ["add", "--intent-to-add"] itaFiles
 
 runHookCmds :: Config -> DiffChecker -> OutputFormat -> Int -> [HookCmd] -> IO [(Text, HookResult)]
 runHookCmds config checkDiffs format maxHooks = displayConsoleRegions . pooledMapConcurrentlyN maxHooks run
@@ -410,5 +410,5 @@ initDiffChecker git mode = \hookOutput action -> do
       pure HookFailed
     Mode_FixAdd -> do
       modifiedFiles <- resolveGitFiles git FilesModified
-      git.exec $ "add" : [OsPath.toFilePath path | path <- Map.keys modifiedFiles]
+      git.xargsExec ["add"] [OsPath.toFilePath path | path <- Map.keys modifiedFiles]
       pure result

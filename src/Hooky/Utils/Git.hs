@@ -1,5 +1,6 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE NoFieldSelectors #-}
 
@@ -9,8 +10,10 @@ module Hooky.Utils.Git (
 ) where
 
 import Control.Monad (void)
+import Data.ByteString.Lazy qualified as LazyByteString
 import Data.Text (Text)
 import Data.Text qualified as Text
+import Data.Text.Encoding qualified as Text
 import GHC.Records (HasField (..))
 import Hooky.Error (HookyError (..))
 import Hooky.Utils.OsPath qualified as OsPath
@@ -48,6 +51,17 @@ instance HasField "run" GitClient ([String] -> IO (Either HookyError Text)) wher
   getField git args = Process.run . Process.getOutput $ git.proc args
 instance HasField "exec" GitClient ([String] -> IO ()) where
   getField git args = void . fromEitherM $ git.run args
+instance HasField "xargsExec" GitClient ([String] -> [FilePath] -> IO ()) where
+  getField git args files
+    | null files = pure ()
+    | otherwise =
+        void . fromEitherM . Process.run . Process.getOutput . Process.setStdin stdin $
+          Process.wrap [osp|xargs|] [[osp|-0|]] (git.proc (args <> ["--"]))
+   where
+    stdin =
+      LazyByteString.fromStrict . Text.encodeUtf8 $
+        Text.concat [Text.pack file <> "\NUL" | file <- files]
+
 instance HasField "query" GitClient ([String] -> IO Text) where
   getField git args = fmap Text.strip . fromEitherM $ git.run args
 
