@@ -162,7 +162,8 @@ runPerFileLintRules git options allLinters file =
       case result of
         Right bs
           | ByteString.notElem 0 bs
-          , Right s <- Text.decodeUtf8' bs -> Just s
+          , Right s <- Text.decodeUtf8' bs ->
+              Just s
         _ -> Nothing
 
   -- mapM that also threads state through the loop
