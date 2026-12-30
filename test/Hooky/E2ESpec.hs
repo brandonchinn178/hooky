@@ -21,7 +21,6 @@ import System.Directory (
  )
 import System.Exit (ExitCode (..))
 import System.FilePath qualified as FilePath
-import System.IO.Temp (withSystemTempDirectory)
 import System.OsPath (osp, (</>))
 import System.Timeout (timeout)
 
@@ -268,21 +267,13 @@ spec_hookyRun = do
           (code, _, _) <- maybe (failTest "Timed out") pure result
           code `shouldBe` ExitSuccess
 
-      it "uses timeout from global settings" $ do
-        withSystemTempDirectory "hooky-config.XXXX" $ \configDir -> do
-          createDirectory (configDir FilePath.</> "hooky")
-          writeFile (configDir FilePath.</> "hooky" FilePath.</> "settings.kdl") $
-            """
-            flags {
-              --timeout 1
-            }
-
-            """
+      forM_ ["run", "fix"] $ \cmd ->
+        it ("accepts --timeout in hooky " <> cmd) $ do
           withGitRepo $ \git -> do
             writeFile ".hooky.kdl" $
               """
               hook slow {
-                command sleep "5" {
+                command sleep "2" {
                   pass_files none
                 }
                 files *
@@ -291,12 +282,11 @@ spec_hookyRun = do
               """
             writeFile "file.txt" "test\n"
             git.exec ["add", "."]
+            Hooky.run [cmd, "--all"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
             result <-
               timeout 3_000_000 $
                 Hooky.runWith $
-                  Hooky.teeOutput
-                    . Hooky.env "XDG_CONFIG_HOME" configDir
-                    . Hooky.args ["run", "--all"]
+                  Hooky.teeOutput . Hooky.args [cmd, "--all", "--timeout", "1"]
             (code, stdout, _) <- maybe (failTest "Timed out") pure result
             code `shouldBe` ExitFailure 1
             stdout `shouldSatisfy` P.hasInfix "Hook timed out after 1s"

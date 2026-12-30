@@ -54,8 +54,7 @@ runWith f = do
       then pure Nothing
       else do
         env_ <- getEnvironment
-        let overridden = map fst p.env
-        pure . Just $ filter ((`notElem` overridden) . fst) env_ ++ p.env
+        pure . Just $ env_ ++ p.env
   p.run (Process.proc hooky p.args){Process.env = env'}
  where
   emptyProc =

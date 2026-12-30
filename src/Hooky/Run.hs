@@ -19,7 +19,6 @@ import Data.List.NonEmpty (NonEmpty)
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Map.Lazy (Map)
 import Data.Map.Lazy qualified as Map
-import Data.Maybe (fromMaybe)
 import Data.Sequence qualified as Seq
 import Data.Set (Set)
 import Data.Set qualified as Set
@@ -284,23 +283,8 @@ resolveHook config options files hookConfig =
       (OsPath.toText path)
 
 runHook :: DiffChecker -> HookOutput -> HookCmd -> IO HookResult
-runHook checkDiffs hookOutput hook = checkDiffs hookOutput $ do
-  mCode <-
-    case hook.timeout of
-      Nothing -> Just <$> runCmd
-      Just timeoutSecs -> Timeout.timeout (timeoutSecs * 1000000) runCmd
-  case mCode of
-    Nothing -> do
-      let timeoutSecs = fromMaybe 0 hook.timeout
-      hookOutput.log $ "Hook timed out after " <> LazyText.show timeoutSecs <> "s"
-      pure HookFailed
-    Just code ->
-      pure $
-        case code of
-          ExitSuccess -> HookPassed
-          ExitFailure _ -> HookFailed
- where
-  runCmd =
+runHook checkDiffs hookOutput hook = checkDiffs hookOutput . withTimeout $ do
+  code <-
     case hook.passFiles of
       PassFiles_None -> run hook.args
       PassFiles_XArgs -> runXargs [] hook.args
@@ -310,6 +294,22 @@ runHook checkDiffs hookOutput hook = checkDiffs hookOutput $ do
           forM_ hook.files $ \file -> Text.hPutStrLn h $ OsPath.toText file.path
           IO.hClose h
           run $ hook.args `NonEmpty.appendList` [Text.pack $ '@' : fp]
+  pure $
+    case code of
+      ExitSuccess -> HookPassed
+      ExitFailure _ -> HookFailed
+ where
+  withTimeout :: IO HookResult -> IO HookResult
+  withTimeout action =
+    case hook.timeout of
+      Nothing -> action
+      Just timeoutSecs -> do
+        result <- Timeout.timeout (timeoutSecs * 1000000) action
+        case result of
+          Just hookResult -> pure hookResult
+          Nothing -> do
+            hookOutput.log $ "Hook timed out after " <> LazyText.show timeoutSecs <> "s"
+            pure HookFailed
   run (cmd NonEmpty.:| args) =
     runProc cmd args ""
   runXargs xargsArgs cmdArgs =

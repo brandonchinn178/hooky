@@ -258,7 +258,7 @@ instance IsCLICommand Cmd_Install where
               Just format -> ["--format", quote $ renderOutputFormat format]
               Nothing -> []
           , case cmd.timeout of
-              Just timeout -> ["--timeout", quote $ Text.pack (show timeout)]
+              Just timeout -> ["--timeout", Text.show timeout]
               Nothing -> []
           ]
       ]
@@ -355,6 +355,7 @@ data Cmd_Run = Cmd_Run
   , fileTarget :: GitFileTarget
   , stash :: Bool
   , format :: Maybe OutputFormat
+  , timeout :: Maybe Int
   }
 
 instance IsCLICommand Cmd_Run where
@@ -396,6 +397,7 @@ instance IsCLICommand Cmd_Run where
         , Opt.help "Stash unstaged changes before running hooks"
         ]
     format <- parseFormatCLI
+    timeout <- parseTimeoutCLI
 
     pure $
       let (fileTarget, stash) =
@@ -412,7 +414,7 @@ instance IsCLICommand Cmd_Run where
         , fileTarget = cmd.fileTarget
         , format = fromMaybe env.config.global.format cmd.format
         , stash = cmd.stash
-        , timeout = env.config.global.timeout
+        , timeout = cmd.timeout <|> env.config.global.timeout
         }
 
 {----- hooky fix ------}

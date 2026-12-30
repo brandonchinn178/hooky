@@ -60,6 +60,7 @@ Download the appropriate binary from the [GitHub releases page](https://github.c
     * `--stash` stashes all unstaged changes before running
     * If no files are specified, equivalent to `--stash --staged`
     * `-k` may be specified multiple times, specifying the hooks to run
+    * `--timeout SECONDS` sets the timeout for each hook, unless overridden in `.hooky.kdl`
 
 * `hooky fix [FILES ...] [-k HOOK]`
     * Same as `hooky run`, except runs in `fix` mode
@@ -231,9 +232,9 @@ flags {
 
     /**
      * The default --timeout to use when committing, in seconds, if not
-     * overridden in `hooky install` or `.hooky.kdl`
+     * overridden in `hooky install`
      */
-    // --timeout
+    // --timeout 60
 
     /**
      * Defaults to not set; when set, enables --absolute in `hooky install`
