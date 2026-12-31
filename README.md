@@ -42,7 +42,7 @@ Download the appropriate binary from the [GitHub releases page](https://github.c
         * `minimal` (default) - Only show full stdout of failed hooks.
         * `full` - Show passed/skipped hooks, without their stdout. Include durations for hooks that ran.
         * `verbose` - Show full stdout + duration of hooks that ran.
-    * `--timeout`: Timeout in seconds for each hook (default: no timeout)
+    * `--timeout`: Timeout in seconds to use when running each hook during git commit (default: no timeout)
     * `--absolute`: By default, the hook looks for any `hooky` executable on PATH; this option will instead save the absolute path to this `hooky` executable
     * If a flag is not provided, its value is taken from the [Global configuration](#global-configuration)
 

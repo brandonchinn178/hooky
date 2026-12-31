@@ -81,9 +81,9 @@ spec_gitCommit = do
         Hooky.run ["install", "--timeout", "1"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
         git.exec ["add", "."]
         result <- timeout 3_000_000 $ git.run ["commit", "-m", "test"]
-        (code, stdout, stderr) <- maybe (failTest "Timed out") pure result
+        (code, _, stderr) <- maybe (failTest "Timed out") pure result
         code `shouldBe` ExitFailure 1
-        (stdout <> stderr) `shouldSatisfy` P.hasInfix "Hook timed out after 1s"
+        stderr `shouldSatisfy` P.hasInfix "Hook timed out after 1s"
 
 spec_hookyRun :: Spec
 spec_hookyRun = do
