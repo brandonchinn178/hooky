@@ -24,6 +24,7 @@ module Hooky.Config (
 
   -- * GlobalConfig
   GlobalConfig (..),
+  parseGlobalConfig,
 
   -- ** RunMode
   RunMode (..),
@@ -85,6 +86,7 @@ loadConfig repoConfigPath = do
 
 data RepoConfig = RepoConfig
   { fileGlobs :: [Glob]
+  , timeout :: Maybe Int
   , hooks :: [HookConfig]
   , lintRules :: [LintRule]
   }
@@ -94,6 +96,7 @@ instance Default RepoConfig where
   def =
     RepoConfig
       { fileGlobs = def
+      , timeout = Nothing
       , hooks = def
       , lintRules = def
       }
@@ -114,13 +117,15 @@ parseRepoConfig = Bifunctor.first KDL.renderDecodeError . KDL.decodeWith decoder
   defaults = def @RepoConfig
   decoder = KDL.document $ proc () -> do
     mDefaults <- KDL.optional . KDL.nodeWith "defaults" $ KDL.children defaultsDecoder -< ()
-    let fileGlobs = getDefault defaults.fileGlobs mDefaults $ \(x) -> x
+    let fileGlobs = getDefault defaults.fileGlobs mDefaults $ \(x, _) -> x
+    let timeout = getDefault defaults.timeout mDefaults $ \(_, x) -> x
     hooks <- KDL.many $ KDL.node "hook" -< ()
     lintRules <- KDL.dashNodesAt "lint_rules" -< ()
     returnA -< RepoConfig{..}
   defaultsDecoder = proc () -> do
     fileGlobs <- KDL.optional $ filesDecoder -< ()
-    returnA -< (fileGlobs)
+    timeout <- KDL.optional $ KDL.argAt "timeout" -< ()
+    returnA -< (fileGlobs, timeout)
   getDefault x mFlags f = fromMaybe x $ mFlags >>= f
 
 data HookConfig = HookConfig
@@ -130,6 +135,7 @@ data HookConfig = HookConfig
   , fixArgs :: [Text]
   , passFiles :: PassFilesMode
   , fileGlobs :: [Glob]
+  , timeout :: Maybe Int
   }
   deriving (Show, Eq)
 
@@ -138,14 +144,15 @@ instance KDL.DecodeNode HookConfig where
     name <- KDL.arg -< ()
     finalize <- KDL.children $ KDL.nodeWith "command" $ commandDecoder -< ()
     fileGlobs <- KDL.children $ filesDecoder -< ()
-    returnA -< finalize name fileGlobs
+    timeout <- KDL.children $ KDL.optional $ KDL.argAt "timeout" -< ()
+    returnA -< finalize name fileGlobs timeout
    where
     commandDecoder = proc () -> do
       cmdArgs <- NonEmpty.fromList <$> KDL.some KDL.arg -< ()
       checkArgs <- KDL.children $ KDL.argsAt "check_args" -< ()
       fixArgs <- KDL.children $ KDL.argsAt "fix_args" -< ()
       passFiles <- KDL.children $ KDL.option PassFiles_XArgs $ KDL.argAt "pass_files" -< ()
-      returnA -< (\name fileGlobs -> HookConfig{..})
+      returnA -< (\name fileGlobs timeout -> HookConfig{..})
 
 {----- GlobalConfig -----}
 
@@ -155,6 +162,7 @@ data GlobalConfig = GlobalConfig
   , useAbsolute :: Bool
   , maxOutputLines :: Int
   , maxParallelHooks :: Int
+  , timeout :: Maybe Int
   }
   deriving (Show, Eq)
 
@@ -166,6 +174,7 @@ instance Default GlobalConfig where
       , useAbsolute = False
       , maxOutputLines = 5
       , maxParallelHooks = 5
+      , timeout = Nothing
       }
 
 loadGlobalConfig :: IO GlobalConfig
@@ -187,9 +196,10 @@ parseGlobalConfig = Bifunctor.first KDL.renderDecodeError . KDL.decodeWith decod
   defaults = def @GlobalConfig
   decoder = KDL.document $ proc () -> do
     mFlags <- KDL.optional . KDL.nodeWith "flags" $ KDL.children flagsDecoder -< ()
-    let mode = getFlag defaults.mode mFlags $ \(x, _, _) -> x
-    let format = getFlag defaults.format mFlags $ \(_, x, _) -> x
-    let useAbsolute = getFlag defaults.useAbsolute mFlags $ \(_, _, x) -> x
+    let mode = getFlag defaults.mode mFlags $ \(x, _, _, _) -> x
+    let format = getFlag defaults.format mFlags $ \(_, x, _, _) -> x
+    let useAbsolute = getFlag defaults.useAbsolute mFlags $ \(_, _, x, _) -> x
+    let timeout = getFlag defaults.timeout mFlags $ \(_, _, _, x) -> x
     maxOutputLines <- KDL.option defaults.maxOutputLines $ KDL.argAt "max_output_lines" -< ()
     maxParallelHooks <- KDL.option defaults.maxParallelHooks $ KDL.argAt "max_parallel_hooks" -< ()
     returnA -< GlobalConfig{..}
@@ -197,7 +207,8 @@ parseGlobalConfig = Bifunctor.first KDL.renderDecodeError . KDL.decodeWith decod
     mode <- KDL.optional $ KDL.argAt "--mode" -< ()
     format <- KDL.optional $ KDL.argAt "--format" -< ()
     useAbsolute <- KDL.optional . KDL.nodeWith "--absolute" $ pure True -< ()
-    returnA -< (mode, format, useAbsolute)
+    timeout <- KDL.optional $ KDL.argAt "--timeout" -< ()
+    returnA -< (mode, format, useAbsolute, timeout)
   getFlag x mFlags f = fromMaybe x $ mFlags >>= f
 
 {----- RunMode -----}

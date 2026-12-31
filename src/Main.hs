@@ -214,6 +214,7 @@ cmdInstall =
 data Cmd_Install = Cmd_Install
   { mode :: Maybe RunMode
   , format :: Maybe OutputFormat
+  , timeout :: Maybe Int
   , useAbsolute :: Maybe Bool
   }
 
@@ -221,6 +222,7 @@ instance IsCLICommand Cmd_Install where
   cliCommandParse = do
     mode <- parseRunModeCLI
     format <- parseFormatCLI
+    timeout <- parseTimeoutCLI
     useAbsolute <-
       cliToggle "absolute" . mconcat $
         [ Opt.help "Whether to install the absolute path to hooky"
@@ -254,6 +256,9 @@ instance IsCLICommand Cmd_Install where
               Nothing -> []
           , case cmd.format of
               Just format -> ["--format", quote $ renderOutputFormat format]
+              Nothing -> []
+          , case cmd.timeout of
+              Just timeout -> ["--timeout", Text.show timeout]
               Nothing -> []
           ]
       ]
@@ -314,12 +319,14 @@ cmdRunGit =
 data Cmd_RunGit = Cmd_RunGit
   { mode :: Maybe RunMode
   , format :: Maybe OutputFormat
+  , timeout :: Maybe Int
   }
 
 instance IsCLICommand Cmd_RunGit where
   cliCommandParse = do
     mode <- parseRunModeCLI
     format <- parseFormatCLI
+    timeout <- parseTimeoutCLI
     pure Cmd_RunGit{..}
   cliCommandRun _ cmd env = do
     runHooks env.git env.config $
@@ -329,6 +336,7 @@ instance IsCLICommand Cmd_RunGit where
         , fileTarget = GitFile.FilesStaged
         , format = fromMaybe env.config.global.format cmd.format
         , stash = True
+        , timeout = cmd.timeout <|> env.config.global.timeout
         }
 
 {----- hooky run ------}
@@ -347,6 +355,7 @@ data Cmd_Run = Cmd_Run
   , fileTarget :: GitFileTarget
   , stash :: Bool
   , format :: Maybe OutputFormat
+  , timeout :: Maybe Int
   }
 
 instance IsCLICommand Cmd_Run where
@@ -388,6 +397,7 @@ instance IsCLICommand Cmd_Run where
         , Opt.help "Stash unstaged changes before running hooks"
         ]
     format <- parseFormatCLI
+    timeout <- parseTimeoutCLI
 
     pure $
       let (fileTarget, stash) =
@@ -404,6 +414,7 @@ instance IsCLICommand Cmd_Run where
         , fileTarget = cmd.fileTarget
         , format = fromMaybe env.config.global.format cmd.format
         , stash = cmd.stash
+        , timeout = cmd.timeout <|> env.config.global.timeout
         }
 
 {----- hooky fix ------}
@@ -543,3 +554,11 @@ parseFormatCLI =
     ]
  where
   formats = Text.intercalate ", " $ map renderOutputFormat allOutputFormats
+
+parseTimeoutCLI :: Opt.Parser (Maybe Int)
+parseTimeoutCLI =
+  Opt.optional . Opt.option Opt.auto . mconcat $
+    [ Opt.long "timeout"
+    , Opt.metavar "SECONDS"
+    , Opt.help "Timeout in seconds for each hook"
+    ]

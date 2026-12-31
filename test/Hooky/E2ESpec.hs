@@ -65,6 +65,26 @@ spec_gitCommit = do
       code `shouldBe` ExitFailure 1
       stderr `shouldSatisfy` P.hasInfix "1 hook failed"
 
+    it "times out hooks using --timeout" $ do
+      withGitRepo $ \git -> do
+        writeFile ".hooky.kdl" $
+          """
+          hook slow {
+            command sleep "5" {
+              pass_files none
+            }
+            files *
+          }
+
+          """
+        writeFile "file.txt" "test\n"
+        Hooky.run ["install", "--timeout", "1"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
+        git.exec ["add", "."]
+        result <- timeout 3_000_000 $ git.run ["commit", "-m", "test"]
+        (code, _, stderr) <- maybe (failTest "Timed out") pure result
+        code `shouldBe` ExitFailure 1
+        stderr `shouldSatisfy` P.hasInfix "Hook timed out after 1s"
+
 spec_hookyRun :: Spec
 spec_hookyRun = do
   describe "hooky run" $ do
@@ -188,6 +208,104 @@ spec_hookyRun = do
         (code, _, stderr) <- Hooky.runWith $ Hooky.teeOutput . Hooky.args ["run", "--stash", "--staged"]
         code `shouldBe` ExitFailure 1
         stderr `shouldBe` ".hooky.kdl has changes, stage it first\n"
+
+    describe "timeout" $ do
+      it "times out a hook configured with timeout" $ do
+        withGitRepo $ \git -> do
+          writeFile ".hooky.kdl" $
+            """
+            hook slow {
+              command sleep "5" {
+                pass_files none
+              }
+              timeout 1
+              files *
+            }
+
+            """
+          writeFile "file.txt" "test\n"
+          git.exec ["add", "."]
+          result <-
+            timeout 3_000_000 $
+              Hooky.runWith $
+                Hooky.teeOutput . Hooky.args ["run", "--all"]
+          (code, stdout, _) <- maybe (failTest "Timed out") pure result
+          code `shouldBe` ExitFailure 1
+          stdout `shouldSatisfy` P.hasInfix "Hook timed out after 1s"
+
+      it "times out a hook configured with defaults timeout" $ do
+        withGitRepo $ \git -> do
+          writeFile ".hooky.kdl" $
+            """
+            defaults {
+              timeout 1
+            }
+            hook slow {
+              command sleep "5" {
+                pass_files none
+              }
+              files *
+            }
+
+            """
+          writeFile "file.txt" "test\n"
+          git.exec ["add", "."]
+          result <-
+            timeout 3_000_000 $
+              Hooky.runWith $
+                Hooky.teeOutput . Hooky.args ["run", "--all"]
+          (code, stdout, _) <- maybe (failTest "Timed out") pure result
+          code `shouldBe` ExitFailure 1
+          stdout `shouldSatisfy` P.hasInfix "Hook timed out after 1s"
+
+      it "prefers hook timeout over defaults timeout" $ do
+        withGitRepo $ \git -> do
+          writeFile ".hooky.kdl" $
+            """
+            defaults {
+              timeout 1
+            }
+            hook slow {
+              command sleep "2" {
+                pass_files none
+              }
+              timeout 5
+              files *
+            }
+
+            """
+          writeFile "file.txt" "test\n"
+          git.exec ["add", "."]
+          result <-
+            timeout 5_000_000 $
+              Hooky.runWith $
+                Hooky.teeOutput . Hooky.args ["run", "--all"]
+          (code, _, _) <- maybe (failTest "Timed out") pure result
+          code `shouldBe` ExitSuccess
+
+      forM_ ["run", "fix"] $ \cmd ->
+        it ("accepts --timeout in hooky " <> cmd) $ do
+          withGitRepo $ \git -> do
+            writeFile ".hooky.kdl" $
+              """
+              hook slow {
+                command sleep "2" {
+                  pass_files none
+                }
+                files *
+              }
+
+              """
+            writeFile "file.txt" "test\n"
+            git.exec ["add", "."]
+            Hooky.run [cmd, "--all"] `shouldSatisfy` P.returns (P.eq ExitSuccess)
+            result <-
+              timeout 3_000_000 $
+                Hooky.runWith $
+                  Hooky.teeOutput . Hooky.args [cmd, "--all", "--timeout", "1"]
+            (code, stdout, _) <- maybe (failTest "Timed out") pure result
+            code `shouldBe` ExitFailure 1
+            stdout `shouldSatisfy` P.hasInfix "Hook timed out after 1s"
 
     forM_ allOutputFormats $ \format -> do
       let flag = Text.unpack $ "--format=" <> renderOutputFormat format
